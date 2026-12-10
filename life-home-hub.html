@@ -1172,6 +1172,24 @@ const SYNC = (() => {
     const body = { app: 'life-home-hub', version: SCHEMA, savedAt: cfg.editedAt || state.savedAt || Date.now(), device: cfg.name, urgentDays: state.settings.urgentDays, agenda: agendaOf(), ...d };
     return writeFile(FILE, JSON.stringify(body, null, 1), sha, `Hub : ${cfg.name || 'appareil'}`);
   }
+  /* Application laissée ouverte sur une ancienne version du hub : elle se recharge seule (un essai par quart d'heure, ou à la demande) */
+  const MAJ = 'lifehomehub.maj';
+  async function upgrade(need) {
+    if (busy()) return schedule(5000);
+    try {
+      if (Date.now() - (+sessionStorage.getItem(MAJ) || 0) < 9e5) return;
+      sessionStorage.setItem(MAJ, Date.now());
+      // en ligne, on attend d'avoir vraiment reçu la nouvelle version : sinon le rechargement rendrait l'ancienne, gardée sur l'appareil
+      for (let i = 0; location.protocol !== 'file:'; i++) {
+        const t = await fetch('life-home-hub.html', { cache: 'no-store' }).then(r => r.text()).catch(() => ''), m = /SCHEMA = (\d+)/.exec(t);
+        if (m && +m[1] >= need) break;
+        if (i === 4) return;
+        await new Promise(ok => setTimeout(ok, 3000));
+      }
+      if (busy()) { sessionStorage.removeItem(MAJ); return schedule(5000); }
+      location.reload();
+    } catch (e) { /* pas de mise à jour automatique : le message dit quoi faire */ }
+  }
   /* Un passage complet : lire, fusionner, appliquer ici, renvoyer si besoin */
   async function pass() {
     for (let i = 0; i < 4; i++) {
@@ -1179,7 +1197,7 @@ const SYNC = (() => {
       if (!f.same) {
         let raw = null;
         if (f.text) { try { raw = JSON.parse(f.text); } catch (e) { throw fail('Le fichier du dépôt est illisible : restaure une version précédente sur GitHub.', true); } }
-        if (raw && +raw.version > SCHEMA) throw fail('Un autre appareil utilise une version plus récente du hub : mets celui-ci à jour, puis réessaie.');
+        if (raw && +raw.version > SCHEMA) throw Object.assign(fail('Un autre appareil utilise une version plus récente du hub. Mise à jour en cours : si rien ne change, ferme complètement l’application, puis rouvre-la.'), { need: +raw.version });
         remote = { sha: f.sha, etag: f.etag, doc: norm3(raw), at: (raw && +raw.savedAt) || 0 };
         if (f.text && !remote.doc) throw fail('Le fichier du dépôt n’est pas une sauvegarde du hub.', true);
       }
@@ -1218,6 +1236,7 @@ const SYNC = (() => {
     } catch (e) {
       if (!('offline' in e) && !('stop' in e)) console.warn('Synchronisation', e);
       if (e.stop) keepCfg({ stopped: true });
+      if (e.need) upgrade(e.need);
       set(e.offline ? 'offline' : 'error', e.message || String(e));
       return false;
     } finally {
@@ -1268,6 +1287,7 @@ const SYNC = (() => {
     if (!cfg) return nav('settings');
     if (cfg.stopped) return nav('settings');
     typed = 0;
+    try { sessionStorage.removeItem(MAJ); } catch (e) {}
     if (await run()) toast('Synchronisé', 'Cet appareil est à jour.'); else if (error) toast('Synchronisation impossible', error, null, 'warn');
   }
   const when = () => (cfg && cfg.at ? dfStamp.format(cfg.at) : 'jamais');
