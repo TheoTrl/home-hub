@@ -1070,7 +1070,7 @@ function agendaOf() {
   const add = (id, k, d, t, x = '', more = {}) => { if (d && t && d <= max) out.push({ id, k, d, t: String(t).slice(0, 120), ...(x ? { x: String(x).slice(0, 300) } : {}), ...more }); };
   liveItems().filter(isReminder).forEach(i => add('i-' + i.id, 'item', i.nextDate, i.title, [CATS[i.cat].label, i.asset, costText(i)].filter(Boolean).join(' · '), { ...(i.time ? { h: i.time } : {}), ...(i.autoRenew ? { auto: true } : statusOf(i) === 'late' && i.nextDate >= T ? { late: true } : {}) }));
   liveItems().forEach(i => { const ci = cancelInfo(i); if (ci && !ci.missed && ci.by >= T) add('r-' + i.id, 'cancel', ci.by, `Résilier « ${i.title} » ?`, `Dernier jour avant la reconduction du ${fmtDate(ci.term)}`); });
-  LIFE.birthdays(366).forEach(b => add(`b-${b.p.id}-${b.date.slice(0, 4)}`, 'bday', b.date, `Anniversaire de ${b.p.name || 'proche'}`, b.age ? `${b.age} ans` : ''));
+  LIFE.birthdays(366).forEach(b => add(`b-${b.p.id}-${b.date.slice(0, 4)}`, 'bday', b.date, LIFE.bdayTitle(b), b.memory ? 'Jour de son anniversaire' : b.age ? `${b.age} ans` : ''));
   const l = state.life;
   l.outings.filter(o => !o.done && o.d >= T).forEach(o => add('o-' + o.id, 'outing', o.d, o.t || 'Sortie', [o.who, o.place].filter(Boolean).join(' · ')));
   l.salons.filter(x => x.date >= T && x.status !== 'fait' && x.status !== 'refuse').forEach(x => add('m-' + x.id, 'salon', x.date, x.name || 'Salon', [x.place, x.end && x.end !== x.date ? `jusqu’au ${fmtDate(x.end)}` : ''].filter(Boolean).join(' · ')));
@@ -1078,7 +1078,7 @@ function agendaOf() {
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 const SYNC = (() => {
-  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 2; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
+  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 3; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
   const LOCAL = ['theme', 'collapsed', 'listMode', 'notify', 'lastNotify', 'lastExport', 'exportSnooze', 'since', 'qLater']; // réglages propres à chaque appareil
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   let cfg = read(KEY), status = cfg ? 'idle' : 'off', error = '', timer = null, running = false, again = false, applying = false, typed = 0, remote = null;
@@ -2108,8 +2108,8 @@ const NOTIFY = (() => {
     if (!force) { state.settings.lastNotify = day; save(); }
     if (!items.length && !bdays.length && !cancels.length) { if (force) show('Life & Home Hub', 'Rien d’urgent pour l’instant. Les rappels arriveront ici.'); return; }
     const late = items.filter(i => statusOf(i) === 'late').length;
-    const title = items.length ? `${items.length} échéance${pl(items.length)} à traiter${late ? ` (dont ${late} en retard)` : ''}` : bdays.length ? 'Anniversaire en vue' : 'Contrat à résilier ?';
-    const lines = [...cancels.map(x => `✂ ${x.it.title} : à résilier avant le ${fmtDate(x.ci.by)}`), ...bdays.map(b => `🎂 ${b.p.name} : ${b.days === 0 ? 'aujourd’hui' : 'demain'}`), ...items.slice(0, 4).map(i => `${i.title} : ${relLabel(i).toLowerCase()}`)];
+    const title = items.length ? `${items.length} échéance${pl(items.length)} à traiter${late ? ` (dont ${late} en retard)` : ''}` : bdays.length ? (bdays.every(b => b.memory) ? 'Une pensée' : 'Anniversaire en vue') : 'Contrat à résilier ?';
+    const lines = [...cancels.map(x => `✂ ${x.it.title} : à résilier avant le ${fmtDate(x.ci.by)}`), ...bdays.map(b => `${b.memory ? '🕊️' : '🎂'} ${b.p.name} : ${b.days === 0 ? 'aujourd’hui' : 'demain'}`), ...items.slice(0, 4).map(i => `${i.title} : ${relLabel(i).toLowerCase()}`)];
     if (items.length > 4) lines.push(`+ ${items.length - 4} autre${pl(items.length - 4)}`);
     show(title, lines.join('\n'));
   }
@@ -3815,7 +3815,8 @@ const LIFE = (() => {
   const todayIdx = () => (today().getDay() + 6) % 7;
   const byD = (a, b) => (a.d || '9999').localeCompare(b.d || '9999');
 
-  const REL = { ami: 'Amis', famille: 'Famille', collegue: 'Collègues', autre: 'Autres' };
+  const REL = { ami: 'Amis', famille: 'Famille', collegue: 'Collègues', autre: 'Autres', memoire: 'En mémoire' };
+  const inMemory = p => p.rel === 'memoire'; // proche décédé : on garde sa date, sans âge, cadeau ni « à revoir »
   const PTYPES = {
     voyage: { l: 'Voyage / sortie', icon: 'plane', tone: 'sky' },
     immo: { l: 'Immobilier', icon: 'building-2', tone: 'violet' },
@@ -3936,11 +3937,11 @@ const LIFE = (() => {
 
   /* ---------- Calculs ---------- */
   function seen(p) {
-    if (!p.last) return { since: null, late: false, soon: false };
+    if (!p.last || inMemory(p)) return { since: null, late: false, soon: false };
     const since = -daysUntil(p.last), every = num(p.every) * 7;
     return { since, late: every > 0 && since > every, soon: every > 0 && since > every - 7 && since <= every };
   }
-  const lateFirst = l => [...l].sort((a, b) => seen(b).late - seen(a).late);
+  const lateFirst = l => [...l].sort((a, b) => seen(b).late - seen(a).late || inMemory(a) - inMemory(b));
   const relD = d => { const n = daysUntil(d); if (n === 0) return 'aujourd’hui'; if (n === 1) return 'demain'; if (n === -1) return 'hier'; return n > 0 ? `dans ${humanDur(n)}` : `il y a ${humanDur(-n)}`; };
   const dueSt = d => { const n = daysUntil(d); return n < 0 ? 'late' : n <= state.settings.urgentDays ? 'urgent' : n <= state.settings.soonDays ? 'soon' : ''; };
   const overdue = l => l.filter(i => !i.done && i.d && daysUntil(i.d) < 0).length;
@@ -3972,8 +3973,9 @@ const LIFE = (() => {
   }
   function birthdays(days = 30) {
     return state.life.people.map(p => ({ p, ...(nextBirthday(p.birth) || {}) })).filter(x => x.date && x.days <= days && x.p.name.trim())
-      .sort((a, b) => a.days - b.days).map(x => ({ ...x, gifts: giftsFor(x.p.name) }));
+      .sort((a, b) => a.days - b.days).map(x => (inMemory(x.p) ? { ...x, memory: true, age: null, gifts: [] } : { ...x, gifts: giftsFor(x.p.name) }));
   }
+  const bdayTitle = x => (x.memory ? `Une pensée pour ${x.p.name}` : `Anniversaire ${/^[aeiou]/.test(norm(x.p.name).trim()) ? 'd’' : 'de '}${x.p.name}`);
   const bdayLabel = x => (x.days === 0 ? 'aujourd’hui' : x.days === 1 ? 'demain' : `dans ${humanDur(x.days)}`);
 
   /* ---------- Courses depuis les menus ---------- */
@@ -4043,15 +4045,15 @@ const LIFE = (() => {
   const P_COLS = 'xl:grid-cols-[minmax(8rem,1fr)_8rem_9.5rem_9.5rem_6.5rem_minmax(12rem,auto)]';
   const O_COLS = 'xl:grid-cols-[minmax(9rem,1fr)_9.5rem_minmax(7rem,10rem)_minmax(7rem,10rem)_auto]';
   function personRow(p) {
-    const s = seen(p);
-    const txt = s.since == null ? 'Pas encore noté' : s.since < 0 ? `Prévu le ${fmtDate(p.last)}` : s.since === 0 ? 'Vu aujourd’hui' : `Vu il y a ${humanDur(s.since)}`;
+    const s = seen(p), mem = inMemory(p), hole = '<div class="hidden xl:block"></div>';
+    const txt = mem ? (p.birth ? `Une pensée le ${dfDay.format(parse(p.birth))}` : 'En mémoire') : s.since == null ? 'Pas encore noté' : s.since < 0 ? `Prévu le ${fmtDate(p.last)}` : s.since === 0 ? 'Vu aujourd’hui' : `Vu il y a ${humanDur(s.since)}`;
     return `<div class="${rowCls} ${P_COLS}">
       <div class="col-span-2 xl:col-span-1">${lab('Prénom')}${inp(`people.${p.id}.name`, p.name, 'placeholder="Prénom" aria-label="Prénom"')}</div>
       <div>${lab('Lien')}${sel(`people.${p.id}.rel`, p.rel, REL)}</div>
-      <div>${lab('Vu le')}${dateIn(`people.${p.id}.last`, p.last, 'Vu la dernière fois le')}</div>
+      ${mem ? hole : `<div>${lab('Vu le')}${dateIn(`people.${p.id}.last`, p.last, 'Vu la dernière fois le')}</div>`}
       <div>${lab('Anniversaire')}${dateIn(`people.${p.id}.birth`, p.birth, 'Date d’anniversaire')}</div>
-      <div class="col-span-2 xl:col-span-1">${lab('Revoir toutes les')}<div class="relative">${inp(`people.${p.id}.every`, p.every, 'type="number" min="0" max="52" step="1" inputmode="numeric" placeholder="—" data-life-r aria-label="Fréquence souhaitée en semaines" title="Fréquence souhaitée, en semaines"', 'input pr-12 tabular-nums')}<span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs muted">sem.</span></div></div>
-      <div class="col-span-2 flex items-center gap-2 xl:col-span-1"><span class="min-w-0 flex-1 truncate text-xs ${s.late ? REL_CLS.urgent : 'muted'}">${txt}</span>${s.late ? pillOf('urgent', 'À revoir') : s.soon ? pillOf('soon', 'Bientôt') : ''}<button type="button" class="btn-done" data-life-seen="${p.id}" title="Noter que tu l’as vu aujourd’hui">${ic('check', 'h-3.5 w-3.5')}Vu</button>${del(`people.${p.id}`, 'Retirer')}</div>
+      ${mem ? hole : `<div class="col-span-2 xl:col-span-1">${lab('Revoir toutes les')}<div class="relative">${inp(`people.${p.id}.every`, p.every, 'type="number" min="0" max="52" step="1" inputmode="numeric" placeholder="—" data-life-r aria-label="Fréquence souhaitée en semaines" title="Fréquence souhaitée, en semaines"', 'input pr-12 tabular-nums')}<span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs muted">sem.</span></div></div>`}
+      <div class="col-span-2 flex items-center gap-2 xl:col-span-1"><span class="min-w-0 flex-1 truncate text-xs ${s.late ? REL_CLS.urgent : 'muted'}">${txt}</span>${s.late ? pillOf('urgent', 'À revoir') : s.soon ? pillOf('soon', 'Bientôt') : ''}${mem ? '' : `<button type="button" class="btn-done" data-life-seen="${p.id}" title="Noter que tu l’as vu aujourd’hui">${ic('check', 'h-3.5 w-3.5')}Vu</button>`}${del(`people.${p.id}`, 'Retirer')}</div>
     </div>`;
   }
   const outingRow = o => `<div class="${rowCls} ${O_COLS}">
@@ -4065,9 +4067,9 @@ const LIFE = (() => {
     const l = state.life, up = birthdays(60), withDate = l.people.filter(p => p.birth).length;
     if (!l.people.length) return '';
     const row = x => `<li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-2 py-2 hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.025]">
-        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl ${x.days <= 7 ? TONES.orange : TONES.violet}">${ic('cake', 'h-[18px] w-[18px]')}</span>
-        <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">${esc(x.p.name)}${x.age ? ` <span class="font-normal muted">· ${x.age} ans</span>` : ''}</span><span class="block text-xs ${x.days <= 7 ? REL_CLS.urgent : 'muted'}">${cap(bdayLabel(x))} · ${fmtDate(x.date)}</span></span>
-        ${x.gifts.length ? `<button type="button" class="chip max-w-[16rem] truncate" data-action="nav" data-view="carnet" title="${esc(x.gifts.map(i => i.t).join(', '))}">${ic('gift', 'h-3 w-3')}${x.gifts.length} idée${pl(x.gifts.length)} : ${esc(x.gifts.slice(0, 2).map(i => i.t).join(', '))}</button>` : `<button type="button" class="btn btn-ghost px-2.5 py-1 text-xs" data-life-giftfor="${x.p.id}">${ic('gift', 'h-3.5 w-3.5')}Noter des idées cadeaux</button>`}
+        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl ${x.days <= 7 && !x.memory ? TONES.orange : TONES.violet}">${ic(x.memory ? 'heart' : 'cake', 'h-[18px] w-[18px]')}</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">${esc(x.p.name)}${x.memory ? ' <span class="font-normal muted">· en mémoire</span>' : x.age ? ` <span class="font-normal muted">· ${x.age} ans</span>` : ''}</span><span class="block text-xs ${x.days <= 7 && !x.memory ? REL_CLS.urgent : 'muted'}">${cap(bdayLabel(x))} · ${fmtDate(x.date)}</span></span>
+        ${x.memory ? '' : x.gifts.length ? `<button type="button" class="chip max-w-[16rem] truncate" data-action="nav" data-view="carnet" title="${esc(x.gifts.map(i => i.t).join(', '))}">${ic('gift', 'h-3 w-3')}${x.gifts.length} idée${pl(x.gifts.length)} : ${esc(x.gifts.slice(0, 2).map(i => i.t).join(', '))}</button>` : `<button type="button" class="btn btn-ghost px-2.5 py-1 text-xs" data-life-giftfor="${x.p.id}">${ic('gift', 'h-3.5 w-3.5')}<span class="sm:hidden">Cadeaux</span><span class="hidden sm:inline">Noter des idées cadeaux</span></button>`}
       </li>`;
     return `<section class="card mb-6 p-5">${panelHead('cake', 'violet', 'Anniversaires à venir', withDate ? 'Les 60 prochains jours, avec les idées cadeaux du carnet' : 'Ajoute la date d’anniversaire de tes proches ci-dessus')}
       ${up.length ? `<ul class="-mx-2 grid gap-0.5 lg:grid-cols-2">${up.map(row).join('')}</ul>` : `<p class="text-sm muted">${withDate ? 'Aucun anniversaire dans les 60 prochains jours.' : 'Le hub te préviendra à l’approche de chaque anniversaire.'}</p>`}</section>`;
@@ -4086,7 +4088,7 @@ const LIFE = (() => {
       ${kpi({ icon: 'party-popper', label: `Sorties en ${dfMonthOnly.format(T)}`, value: month.length, sub: 'prévues ce mois-ci', tone: 'violet' })}
       ${kpi({ icon: 'lightbulb', label: 'Idées à essayer', value: ideasLeft, sub: `${l.ideas.length - ideasLeft} déjà faite${pl(l.ideas.length - ideasLeft)}`, tone: 'amber' })}
     </div>
-    <datalist id="life-people">${l.people.filter(p => p.name).map(p => `<option value="${esc(p.name)}"></option>`).join('')}</datalist>
+    <datalist id="life-people">${l.people.filter(p => p.name && !inMemory(p)).map(p => `<option value="${esc(p.name)}"></option>`).join('')}</datalist>
     <section class="card mb-6 p-5">${panelHead('users', 'emerald', 'Amis & famille', 'Note quand tu as vu chacun et tous les combien tu aimerais le revoir')}
       ${l.people.length ? colHead(P_COLS, ['Prénom', 'Lien', 'Vu le', 'Anniversaire', 'Revoir tous les', '']) : ''}
       <div class="space-y-2">${lateFirst(l.people).map(personRow).join('') || '<p class="text-sm muted">Personne pour l’instant : ajoute les gens que tu veux voir plus souvent.</p>'}</div>
@@ -4298,7 +4300,7 @@ const LIFE = (() => {
         ${tile('forme', 'dumbbell', st.goal && st.done >= st.goal ? 'emerald' : 'indigo', 'Sport cette semaine', `${st.done}/${st.goal || st.planned || '—'} séance${pl(st.goal || st.planned)}`, st.planned ? `${st.mins} min d’activité` : 'Prépare ton programme')}
         ${tile('minitaku', 'store', 'violet', 'Prochain salon Minitaku', salon ? esc(salon.name || 'Salon') : 'Aucun', salon ? `${fmtDate(salon.date)} · ${relD(salon.date)}` : 'Repère tes prochains salons')}
       </div>
-      ${(() => { const b = birthdays(14); return b.length ? `<div class="mt-4 flex flex-wrap gap-2">${b.map(x => `<button type="button" class="chip !px-2.5 !py-1 ${x.days <= 3 ? '!bg-orange-500/15 !text-orange-700 dark:!text-orange-300' : ''}" data-action="nav" data-view="loisirs">${ic('cake', 'h-3.5 w-3.5')}${esc(x.p.name)} · ${bdayLabel(x)}${x.gifts.length ? ` · ${x.gifts.length} idée${pl(x.gifts.length)}` : ''}</button>`).join('')}</div>` : ''; })()}
+      ${(() => { const b = birthdays(14); return b.length ? `<div class="mt-4 flex flex-wrap gap-2">${b.map(x => `<button type="button" class="chip !px-2.5 !py-1 ${x.days <= 3 && !x.memory ? '!bg-orange-500/15 !text-orange-700 dark:!text-orange-300' : ''}" data-action="nav" data-view="loisirs">${ic(x.memory ? 'heart' : 'cake', 'h-3.5 w-3.5')}${esc(x.p.name)} · ${bdayLabel(x)}${x.gifts.length ? ` · ${x.gifts.length} idée${pl(x.gifts.length)}` : ''}</button>`).join('')}</div>` : ''; })()}
       ${shown.length ? `<div class="mt-4"><p class="mb-1 px-1 text-xs font-semibold muted">Étapes en retard ou dans les 30 jours</p><ul class="-mx-1 space-y-0.5">${shown.map(x => `<li class="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03]">${check(`${x.path}.done`, false, 'Marquer comme fait')}<span class="min-w-0 flex-1 truncate text-sm">${esc(x.i.t)}</span><button type="button" class="chip hidden max-w-[12rem] truncate sm:inline-flex" data-action="nav" data-view="${x.view}">${esc(x.src)}</button>${dueTag(x.i.d, false, '')}</li>`).join('')}</ul>${steps.length > shown.length ? `<p class="mt-1 text-center text-xs muted">+ ${steps.length - shown.length} autre${pl(steps.length - shown.length)}</p>` : ''}</div>` : ''}
     </section>`;
   }
@@ -4324,7 +4326,7 @@ const LIFE = (() => {
   }
   function weekView() {
     const off = ui.weekOff ? 1 : 0, w = weekData(off), l = state.life, sp = l.sport, st = sportStats(), ti = todayIdx(), T = fmt(today());
-    const target = st.goal || st.planned, nb = birthdays(366)[0], salon = nextSalon(), nLate = w.late.items.length + w.late.steps.length;
+    const target = st.goal || st.planned, nb = birthdays(366).find(x => !x.memory), salon = nextSalon(), nLate = w.late.items.length + w.late.steps.length;
     const h = new Date().getHours(), hello = h >= 18 || h < 5 ? 'Bonsoir' : 'Bonjour';
     const tab = (v, label) => `<button type="button" class="fchip ${off === v ? 'on' : ''}" data-action="week" data-value="${v}" aria-pressed="${off === v}">${label}</button>`;
     const badge = (icon, tone) => `<span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES[tone]}">${ic(icon)}</span>`;
@@ -4332,7 +4334,7 @@ const LIFE = (() => {
     const stepRow = (x, late) => `<li class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]"><span class="grid h-8 w-8 shrink-0 place-items-center">${check(`${x.path}.done`, false, 'Marquer comme fait')}</span><span class="min-w-0 flex-1 truncate text-sm font-semibold">${esc(x.i.t)}</span><button type="button" class="chip max-w-[10rem] truncate" data-action="nav" data-view="${x.view}">${esc(x.src)}</button>${late ? dueTag(x.i.d, false, '') : ''}</li>`;
     const dayRows = d => [
       ...d.salons.map(s => line('store', 'violet', esc(s.name || 'Salon'), [s.place && esc(s.place), s.end && s.end !== s.date && `du ${dfDay.format(parse(s.date))} au ${dfDay.format(parse(s.end))}`].filter(Boolean).join(' · '), 'minitaku')),
-      ...d.bdays.map(x => line('cake', 'orange', `Anniversaire de ${esc(x.p.name)}`, [x.age && `${x.age} ans`, x.gifts.length && `${x.gifts.length} idée${pl(x.gifts.length)} cadeau`].filter(Boolean).join(' · '), 'loisirs')),
+      ...d.bdays.map(x => line(x.memory ? 'heart' : 'cake', x.memory ? 'violet' : 'orange', esc(bdayTitle(x)), [x.age && `${x.age} ans`, x.gifts.length && `${x.gifts.length} idée${pl(x.gifts.length)} cadeau`].filter(Boolean).join(' · '), 'loisirs')),
       ...d.outings.map(o => line('calendar-heart', 'sky', esc(o.t || 'Sortie'), [o.who, o.place].filter(Boolean).map(esc).join(' · '), 'loisirs')),
       ...d.cancels.map(x => `<li class="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]" data-action="edit" data-id="${x.it.id}" tabindex="0">${badge('calendar-x', 'amber')}<div class="min-w-0 flex-1"><div class="truncate text-sm font-semibold">Dernier jour pour résilier : ${esc(x.it.title)}</div><div class="truncate text-xs muted">Sinon reconduit le ${fmtDate(x.ci.term)}${x.ci.notice ? ` · préavis de ${x.ci.notice} mois` : ''}</div></div></li>`),
       ...d.items.map(i => rowItem(i, { cost: false })),
@@ -4535,7 +4537,7 @@ const LIFE = (() => {
   }
 
   const VIEWS_ = { loisirs: viewLoisirs, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
-  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, weekData, weekView, birthdays, nextBirthday, upcomingSteps, shoppingFromMenus };
+  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus };
 })();
 
 /* ============================================================
