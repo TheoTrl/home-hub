@@ -1,6 +1,6 @@
 /* Hors ligne pour l'application installée : la page est servie depuis le réseau quand il répond
    (pour toujours avoir la dernière version), sinon depuis la copie gardée ici. */
-const CACHE = 'lifehomehub-v3';
+const CACHE = 'lifehomehub-v4';
 const FILES = ['life-home-hub.html', 'manifest.webmanifest', 'icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'vendor/tailwind.js', 'vendor/chart.umd.min.js', 'vendor/lucide.min.js',
   'vendor/fonts/fonts.css', 'vendor/fonts/plus-jakarta-sans-latin.woff2', 'vendor/fonts/plus-jakarta-sans-latin-ext.woff2'];
 
@@ -17,6 +17,8 @@ self.addEventListener('fetch', e => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
   });
+  // bibliothèques, polices, icônes : tout de suite depuis la copie gardée ici, rafraîchie derrière pour la fois suivante
+  if (/\/(vendor|icons)\//.test(req.url)) { net.catch(() => {}); e.respondWith(kept().then(r => r || net)); return; }
   // réseau lent (téléphone) : au bout de 2,5 secondes, la copie gardée ici prend le relais
   const slow = new Promise(r => setTimeout(r, 2500)).then(kept).then(c => c || net);
   e.respondWith(Promise.race([net, slow]).catch(() => kept().then(r => r || caches.match('life-home-hub.html'))));
@@ -31,5 +33,5 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL('life-home-hub.html' + ((e.notification.data && e.notification.data.hash) || ''), self.registration.scope).href;
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => (cs.length ? cs[0].focus() : self.clients.openWindow(url))));
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => (cs.length ? cs[0].focus().then(c => (c && c.navigate ? c.navigate(url).catch(() => c) : c)) : self.clients.openWindow(url))));
 });

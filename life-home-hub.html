@@ -275,6 +275,8 @@ const nfInt = new Intl.NumberFormat('fr-FR');
 const nfE0 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const nfE2 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = s => (s ? dfShort.format(parse(s)) : '—');
+const hourText = t => (t ? t.replace(/^0/, '').replace(':', ' h ').replace(/ 00$/, '') : ''); // « 14 h 30 », « 9 h »
+const fmtWhen = it => fmtDate(it.nextDate) + (it.time ? ` à ${hourText(it.time)}` : '');
 const eur = v => { const r = Math.round((+v || 0) * 100) / 100; return Number.isInteger(r) ? nfE0.format(r) : nfE2.format(r); };
 const eur0 = v => nfE0.format(Math.round(+v || 0));
 
@@ -450,6 +452,8 @@ function normContract(c) {
   if (url && !/^https?:\/\//i.test(url)) url = /^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(url) ? 'https://' + url : '';
   return { notice: Math.max(0, Math.min(36, parseInt(c.notice) || 0)), commitEnd: ISO.test(c.commitEnd || '') ? c.commitEnd : null, ref: t(c.ref, 60), client: t(c.client, 60), phone: t(c.phone, 30), url };
 }
+/* Pièces jointes : seulement la description ; le fichier lui-même est dans le dépôt de données (p = son chemin) */
+const normFiles = a => (Array.isArray(a) ? a : []).filter(f => f && f.id && /^pieces\/[\w-]+\/[\w.-]+$/.test(f.p || '') && !f.p.includes('..')).map(f => ({ id: String(f.id), name: String(f.name || 'fichier').slice(0, 120), size: +f.size || 0, d: ISO.test(f.d || '') ? f.d : '', p: f.p })).slice(0, 20);
 function normalize(r) {
   if (!r || typeof r !== 'object' || !String(r.title || '').trim()) return null;
   const cat = CATS[r.cat] ? r.cat : 'logement';
@@ -462,6 +466,7 @@ function normalize(r) {
     cat,
     freq: { n, unit },
     nextDate: ISO.test(r.nextDate) ? r.nextDate : fmt(today()),
+    time: /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time || '') ? r.time : '', // heure du rendez-vous (facultative)
     cost: Math.max(0, +r.cost || 0),
     costPeriod: unit === 'once' ? 'occurrence' : (['occurrence', 'month', 'year'].includes(r.costPeriod) ? r.costPeriod : 'occurrence'),
     anchor: r.anchor === 'due' || r.anchor === 'done' ? r.anchor : CATS[cat].anchor,
@@ -476,6 +481,7 @@ function normalize(r) {
     prices: Array.isArray(r.prices) ? r.prices.filter(p => p && ISO.test(p.d) && Number.isFinite(+p.c) && +p.c >= 0).map(p => ({ d: p.d, c: +p.c })).slice(-20) : [],
     archived: !!r.archived,
     contract: isContract(cat) ? normContract(r.contract) : null,
+    files: normFiles(r.files),
     qkey: String(r.qkey || '').slice(0, 80),
     verify: !!r.verify && !r.archived,
     createdAt: +r.createdAt || Date.now(),
@@ -623,6 +629,36 @@ function spendReport(items, days = 365) {
   }
   const monthly = items.filter(i => !i.archived && i.costPeriod === 'month' && +i.cost > 0);
   return { rows: rows.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)), real: sum(rows.map(r => r.real)), est: sum(rows.map(r => r.est)), monthly: sum(monthly.map(i => +i.cost * 12)) * days / 365, rises: items.filter(i => !i.archived).map(i => ({ it: i, r: priceRise(i) })).filter(x => x.r) };
+}
+/* Budget d'une année civile, mois par mois. paid : prix notés en validant « Fait » et prélèvements mensuels déjà passés
+   (au tarif du moment) ; plan : ce qui reste prévu jusqu'à décembre. */
+const priceAt = (it, day) => { const p = it.prices.filter(x => x.d <= day); return p.length ? p[p.length - 1].c : it.prices.length ? it.prices[0].c : +it.cost || 0; };
+function yearBudget(items, year) {
+  const T = today(), cur = T.getFullYear() * 12 + T.getMonth(), first = year * 12;
+  const months = Array.from({ length: 12 }, (_, i) => ({ date: new Date(year, i, 1), paid: 0, plan: 0 })), cats = {}, rows = [];
+  const add = (i, it, v, kind, date) => {
+    if (!(v > 0) || !months[i]) return;
+    const k = kind === 'plan' ? 'plan' : 'paid', c = cats[it.cat] || (cats[it.cat] = { paid: 0, plan: 0 });
+    months[i][k] += v; c[k] += v; rows.push({ date, it, v, kind });
+  };
+  for (const it of items) {
+    if (it.costPeriod !== 'month') { it.history.forEach(h => { if (+h.date.slice(0, 4) === year) add(+h.date.slice(5, 7) - 1, it, h.cost, 'paid', h.date); }); continue; }
+    if (it.archived || it.freq.unit === 'once' || !(+it.cost > 0)) continue;
+    const from = it.startDate || [fmt(new Date(it.createdAt)), ...it.prices.map(x => x.d)].sort()[0];
+    for (let i = 0; i < 12 && first + i <= cur; i++) { const end = fmt(new Date(year, i + 1, 0)); if (from <= end) add(i, it, priceAt(it, end), 'debit', fmt(new Date(year, i, 1))); }
+  }
+  const left = first + 12 - cur; // mois à projeter, du mois en cours à décembre de l'année demandée
+  if (left > 0) buildProjection(items, left).forEach((b, j) => {
+    const i = cur + j - first; if (i < 0) return;
+    b.events.forEach(ev => add(i, ev.it, ev.cost, 'plan', fmt(ev.date)));
+    if (j > 0) b.monthly.forEach(it => add(i, it, +it.cost, 'plan', fmt(b.date)));
+  });
+  return { year, months, cats, rows: rows.sort((a, b) => a.date.localeCompare(b.date)), paid: sum(months.map(m => m.paid)), plan: sum(months.map(m => m.plan)) };
+}
+/* Années consultables : de la plus ancienne dépense notée jusqu'à l'an prochain */
+function budgetYears() {
+  const y = today().getFullYear(), seen = state.items.flatMap(i => i.history.filter(h => h.cost > 0).map(h => +h.date.slice(0, 4)));
+  return { min: Math.max(y - 10, Math.min(y, ...seen)), max: y + 1 };
 }
 const dispStatus = it => { const s = statusOf(it); return s === 'ok' && CATS[it.cat].recurring ? 'active' : s; };
 const isUrgent = it => { const s = statusOf(it); return s === 'late' || s === 'urgent'; };
@@ -1048,11 +1084,12 @@ function merge3(base, mine, theirs, mineWins = true, clash = { n: 0 }) {
     return out;
   }
   if (Array.isArray(mine) && Array.isArray(theirs)) {
-    const b = Array.isArray(base) ? base : [], ids = a => a.every(x => isObj(x) && x.id);
-    const fixed = mine.length === theirs.length && mine.length === b.length;
-    if (ids(mine) && ids(theirs) && ids(b)) return mergeLists(b, mine, theirs, x => x.id, mineWins, clash);
-    if (fixed) return mine.map((x, i) => merge3(b[i], x, theirs[i], mineWins, clash)); // jours de la semaine
-    const out = mergeLists(b, mine, theirs, canon, mineWins, clash), key = ['date', 'd', 'w'].find(k => out.length && out.every(x => isObj(x) && x[k]));
+    const b = Array.isArray(base) ? base : [], all = [...b, ...mine, ...theirs], by = k => all.every(x => isObj(x) && x[k]);
+    if (by('id')) return mergeLists(b, mine, theirs, x => x.id, mineWins, clash);
+    if (by('m')) return mergeLists(b, mine, theirs, x => x.m, mineWins, clash).sort((x, y) => String(x.m).localeCompare(String(y.m))); // un relevé par mois
+    const key = ['date', 'd', 'w'].find(by);
+    if (!key && mine.length === theirs.length && mine.length === b.length) return mine.map((x, i) => merge3(b[i], x, theirs[i], mineWins, clash)); // jours de la semaine
+    const out = mergeLists(b, mine, theirs, canon, mineWins, clash);
     if (!key) return out;
     const ref = [mine, theirs, b].find(a => a.length > 1 && a[0][key] !== a[a.length - 1][key]), down = ref ? ref[0][key] > ref[ref.length - 1][key] : key === 'date';
     return out.sort((x, y) => (down ? -1 : 1) * String(x[key]).localeCompare(String(y[key]))); // historique, prix
@@ -1076,7 +1113,7 @@ function mergeLists(base, mine, theirs, key, mineWins, clash) {
 function agendaOf() {
   const out = [], T = fmt(today()), max = fmt(addDays(today(), 400));
   const add = (id, k, d, t, x = '', more = {}) => { if (d && t && d <= max) out.push({ id, k, d, t: String(t).slice(0, 120), ...(x ? { x: String(x).slice(0, 300) } : {}), ...more }); };
-  liveItems().filter(isReminder).forEach(i => add('i-' + i.id, 'item', i.nextDate, i.title, [CATS[i.cat].label, i.asset, costText(i)].filter(Boolean).join(' · '), i.autoRenew ? { auto: true } : statusOf(i) === 'late' && i.nextDate >= T ? { late: true } : {}));
+  liveItems().filter(isReminder).forEach(i => add('i-' + i.id, 'item', i.nextDate, i.title, [CATS[i.cat].label, i.asset, costText(i)].filter(Boolean).join(' · '), { ...(i.time ? { h: i.time } : {}), ...(i.autoRenew ? { auto: true } : statusOf(i) === 'late' && i.nextDate >= T ? { late: true } : {}) }));
   liveItems().forEach(i => { const ci = cancelInfo(i); if (ci && !ci.missed && ci.by >= T) add('r-' + i.id, 'cancel', ci.by, `Résilier « ${i.title} » ?`, `Dernier jour avant la reconduction du ${fmtDate(ci.term)}`); });
   LIFE.birthdays(366).forEach(b => add(`b-${b.p.id}-${b.date.slice(0, 4)}`, 'bday', b.date, `Anniversaire de ${b.p.name || 'proche'}`, b.age ? `${b.age} ans` : ''));
   const l = state.life;
@@ -1086,7 +1123,7 @@ function agendaOf() {
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 const SYNC = (() => {
-  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json';
+  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 2; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
   const LOCAL = ['theme', 'collapsed', 'listMode', 'notify', 'lastNotify', 'lastExport', 'exportSnooze', 'since', 'qLater']; // réglages propres à chaque appareil
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   let cfg = read(KEY), status = cfg ? 'idle' : 'off', error = '', timer = null, running = false, again = false, applying = false, typed = 0, remote = null;
@@ -1121,6 +1158,38 @@ const SYNC = (() => {
   const writeFile = (p, text, sha, message) => api(url(p), { method: 'PUT', body: JSON.stringify({ message, content: enc(text), ...(sha ? { sha } : {}) }) });
   async function removeFile(p, message) { const f = await readFile(p); if (f.sha) await api(url(p), { method: 'DELETE', body: JSON.stringify({ message, sha: f.sha }) }); }
 
+  const RAW = { headers: { Accept: 'application/vnd.github.raw+json' } };
+  async function readRaw(p, ref = '') {
+    const r = await api(url(p) + (ref ? '?ref=' + ref : ''), RAW);
+    if (r.status === 404) throw fail('Ce fichier n’est plus dans le dépôt.');
+    if (!r.ok) throw fail(`GitHub a répondu une erreur (${r.status}).`);
+    return r;
+  }
+  /* Envoi d'un fichier joint ; 409 : une autre écriture est en cours dans le dépôt, on réessaie */
+  async function writeBytes(p, bytes, message) {
+    let t = ''; for (let i = 0; i < bytes.length; i += 8192) t += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    const body = JSON.stringify({ message, content: btoa(t) });
+    for (let i = 0; i < 4; i++) {
+      const r = await api(url(p), { method: 'PUT', body });
+      if (r.ok) return;
+      if (r.status !== 409) throw fail(`GitHub a refusé le fichier (${r.status}).`);
+      await new Promise(ok => setTimeout(ok, 800 * (i + 1)));
+    }
+    throw fail('Le dépôt est occupé : réessaie dans un instant.');
+  }
+  /* Versions gardées par le dépôt : la dernière de chaque jour, et les 5 dernières d'aujourd'hui */
+  async function versions() {
+    const r = await api(`/repos/${cfg.repo}/commits?path=${FILE}&per_page=100`);
+    if (!r.ok) throw fail(`GitHub a répondu une erreur (${r.status}).`);
+    const n = {}, td = fmt(today()), out = [];
+    for (const c of await r.json()) {
+      const at = Date.parse(c.commit.committer.date), day = fmt(new Date(at));
+      n[day] = (n[day] || 0) + 1;
+      if (n[day] <= (day === td ? 5 : 1)) out.push({ name: c.sha, day, at, who: String(c.commit.message).replace(/^Hub : /, '').slice(0, 40), file: { text: async () => (await readRaw(FILE, c.sha)).text() } });
+    }
+    return out;
+  }
+
   /* ---------- Contenu échangé ---------- */
   const shared = st => Object.fromEntries(Object.entries(st || {}).filter(([k]) => !LOCAL.includes(k)));
   const doc = () => JSON.parse(JSON.stringify({ items: state.items, settings: shared(state.settings), finance: state.finance, life: state.life, odo: state.odo, questionnaire: Q.answers() }));
@@ -1141,7 +1210,7 @@ const SYNC = (() => {
     } finally { applying = false; }
   }
   async function push(d, sha) {
-    const body = { app: 'life-home-hub', version: 1, savedAt: cfg.editedAt || state.savedAt || Date.now(), device: cfg.name, urgentDays: state.settings.urgentDays, agenda: agendaOf(), ...d };
+    const body = { app: 'life-home-hub', version: SCHEMA, savedAt: cfg.editedAt || state.savedAt || Date.now(), device: cfg.name, urgentDays: state.settings.urgentDays, agenda: agendaOf(), ...d };
     return writeFile(FILE, JSON.stringify(body, null, 1), sha, `Hub : ${cfg.name || 'appareil'}`);
   }
   /* Un passage complet : lire, fusionner, appliquer ici, renvoyer si besoin */
@@ -1151,6 +1220,7 @@ const SYNC = (() => {
       if (!f.same) {
         let raw = null;
         if (f.text) { try { raw = JSON.parse(f.text); } catch (e) { throw fail('Le fichier du dépôt est illisible : restaure une version précédente sur GitHub.', true); } }
+        if (raw && +raw.version > SCHEMA) throw fail('Un autre appareil utilise une version plus récente du hub : mets celui-ci à jour, puis réessaie.');
         remote = { sha: f.sha, etag: f.etag, doc: norm3(raw), at: (raw && +raw.savedAt) || 0 };
         if (f.text && !remote.doc) throw fail('Le fichier du dépôt n’est pas une sauvegarde du hub.', true);
       }
@@ -1222,7 +1292,7 @@ const SYNC = (() => {
       const old = cfg && cfg.repo === repo ? cfg : null;
       if (!old) try { localStorage.removeItem(BASE); } catch (e) {}
       cfg = null; remote = null;
-      keepCfg({ ...(old || {}), token, repo, name: (old && old.name) || guess(), device: (old && old.device) || uid(), editedAt: (old && old.editedAt) || state.savedAt || 0, stopped: false });
+      keepCfg({ ...(old || {}), token, repo, name: (old && old.name) || guess(), device: (old && old.device) || uid(), editedAt: (old && old.editedAt) || state.savedAt || 0, since: Date.now(), stopped: false });
     } catch (e) { set(cfg ? 'error' : 'off', e.message); toast('Connexion impossible', e.message, null, 'danger'); if (ui.view === 'settings') renderView(); return; }
     if (await run()) toast('Synchronisation active', 'Tes appareils connectés partagent maintenant les mêmes données.');
     else if (error) toast('Synchronisation à vérifier', error, null, 'warn');
@@ -1258,11 +1328,89 @@ const SYNC = (() => {
       </ol>`;
     if (!cfg) return `<p class="text-sm muted">Retrouve le même hub sur ton téléphone et ton PC. Les données passent par ton dépôt GitHub privé ; une clé par appareil, à coller une seule fois.</p>${error ? `<p class="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">${esc(error)}</p>` : ''}${form}`;
     const V = { ok: ['cloud', 'text-emerald-600 dark:text-emerald-400', 'Synchronisation active'], sync: ['refresh-cw', 'text-indigo-500', 'Synchronisation en cours…'], idle: ['cloud', 'muted', 'Synchronisation active'], offline: ['cloud-off', 'text-amber-600 dark:text-amber-300', 'Hors ligne'], error: ['cloud-alert', 'text-red-600 dark:text-red-400', 'Synchronisation impossible'] }[status] || ['cloud', 'muted', 'Synchronisation'];
-    const sub = status === 'error' ? esc(error) : status === 'offline' ? 'Tu peux continuer : les changements partiront au retour d’internet.' : `Dernier passage : ${when()} · cet appareil : ${esc(cfg.name || '')}`;
-    return `<div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 p-4 sm:flex-row sm:items-center dark:border-white/[0.07]"><i data-lucide="${V[0]}" class="h-5 w-5 shrink-0 ${V[1]}"></i><div class="min-w-0 flex-1"><p class="text-sm font-semibold">${V[2]}</p><p class="mt-0.5 text-xs muted">${sub}</p></div><div class="flex shrink-0 flex-wrap gap-2">${bad ? '' : b('sync-now', 'refresh-cw', 'Synchroniser')}${b('sync-off', 'unlink', 'Déconnecter')}</div></div>${bad ? form : ''}`;
+    const sub = status === 'error' ? esc(error) : status === 'offline' ? 'Tu peux continuer : les changements partiront au retour d’internet.' : `Dernier passage : ${when()} · cet appareil : ${esc(cfg.name || '')}${cfg.since ? ` · clé à renouveler vers le ${fmtDate(fmt(new Date(cfg.since + 355 * 864e5)))}` : ''}`;
+    return `<div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 p-4 sm:flex-row sm:items-center dark:border-white/[0.07]"><i data-lucide="${V[0]}" class="h-5 w-5 shrink-0 ${V[1]}"></i><div class="min-w-0 flex-1"><p class="text-sm font-semibold">${V[2]}</p><p class="mt-0.5 text-xs muted">${sub}</p></div><div class="flex shrink-0 flex-wrap gap-2">${bad ? '' : b('sync-now', 'refresh-cw', 'Synchroniser') + b('sync-versions', 'history', 'Versions précédentes')}${b('sync-off', 'unlink', 'Déconnecter')}</div></div>${bad ? form : ''}`;
   }
   document.addEventListener('submit', e => { if (e.target && e.target.id === 'sync-form') { e.preventDefault(); connect(fEl('sync-key').value); } });
-  return { init, run, changed, flush, connect, disconnect, now, block, readFile, writeFile, removeFile, on: () => !!cfg, info: () => cfg || {}, status: () => status, error: () => error, doc };
+  return { init, run, changed, flush, connect, disconnect, now, block, readFile, writeFile, removeFile, readRaw, writeBytes, versions, on: () => !!cfg, info: () => cfg || {}, status: () => status, error: () => error, doc };
+})();
+
+/* ============================================================
+   Pièces jointes
+   Factures, certificats, photos : envoyés dans le dépôt de données (dossier pieces/), lus à la demande.
+   ============================================================ */
+const FILES = (() => {
+  const MAX = 15 * 1024 * 1024, TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+  // tout autre type est seulement téléchargeable : jamais ouvert comme une page, il pourrait lire les données du hub
+  const typeOf = n => TYPES[(n.split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
+  const isImg = n => typeOf(n).startsWith('image/');
+  const size = n => (n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko');
+  const safe = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/\.{2,}/g, '.').replace(/^[-.]+/, '').slice(-60) || 'fichier';
+  function list(it) {
+    const rows = it.files.map(f => `<li class="flex items-center gap-1 rounded-xl border border-slate-200/80 pl-3 dark:border-white/[0.07]"><button type="button" class="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 text-left text-sm font-medium" data-action="file-open" data-id="${it.id}" data-file="${esc(f.id)}"><i data-lucide="${isImg(f.name) ? 'image' : 'file-text'}" class="h-4 w-4 shrink-0 muted"></i><span class="truncate">${esc(f.name)}</span><span class="shrink-0 text-xs font-normal muted">${size(f.size)}</span></button><button type="button" class="icon-btn h-9 w-9 text-slate-400 hover:text-red-500" data-action="file-del" data-id="${it.id}" data-file="${esc(f.id)}" aria-label="Supprimer ${esc(f.name)}"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i></button></li>`).join('');
+    const add = !SYNC.on() ? '<p class="text-xs muted">Factures, certificats, photos : disponible une fois la synchronisation activée (Paramètres).</p>'
+      : it.files.length >= 20 ? '' : `<label class="btn btn-soft relative cursor-pointer px-3 py-2 text-xs"><i data-lucide="paperclip" class="h-3.5 w-3.5"></i><span>Ajouter une photo ou un fichier</span><input type="file" class="sr-only" multiple accept="image/*,application/pdf" data-files="${it.id}" /></label>`;
+    return `${rows ? `<ul class="mb-2 space-y-1.5">${rows}</ul>` : ''}${add}`;
+  }
+  const refresh = it => { const el = fEl('f-files'); if (el && formCtx && formCtx.id === it.id) { el.innerHTML = list(it); icons(); } };
+  /* Une photo de téléphone est réduite (2 000 px, JPEG) : lisible, et dix fois plus légère */
+  async function shrink(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 400 * 1024) return file;
+    try {
+      const b = await createImageBitmap(file), k = Math.min(1, 2000 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+      c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height);
+      const out = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85));
+      return out && out.size < file.size ? new File([out], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+    } catch (e) { return file; }
+  }
+  async function add(id, picked) {
+    const list = [...picked].slice(0, 20); let done = 0;
+    for (const raw of list) {
+      const it = getItem(id); if (!it || it.files.length >= 20) break;
+      const el = fEl('f-files'), lab = el && el.querySelector('label span'); if (lab) lab.textContent = `Envoi de « ${raw.name.slice(0, 30)} »…`;
+      try {
+        const f = await shrink(raw);
+        if (f.size > MAX) throw new Error(`« ${raw.name} » dépasse 15 Mo.`);
+        const fid = uid(), p = `pieces/${safe(it.id)}/${safe(fid)}-${safe(f.name)}`;
+        await SYNC.writeBytes(p, new Uint8Array(await f.arrayBuffer()), 'Pièce jointe');
+        const cur = getItem(id); if (!cur) return;
+        cur.files = normFiles([...cur.files, { id: fid, name: f.name, size: f.size, d: fmt(today()), p }]);
+        save(); done++; refresh(cur);
+      } catch (e) { toast('Envoi impossible', e.message || String(e), null, 'danger'); break; }
+    }
+    const it = getItem(id); if (it) refresh(it);
+    if (done) toast(done > 1 ? `${done} fichiers joints` : 'Fichier joint', it ? it.title : '');
+  }
+  let url = '';
+  function close() { const v = fEl('viewer-root'); if (v) v.remove(); if (url) { const u = url; url = ''; setTimeout(() => URL.revokeObjectURL(u), 60000); } }
+  async function open(id, fid) {
+    const it = getItem(id), f = it && it.files.find(x => x.id === fid); if (!f) return;
+    close();
+    const v = document.createElement('div');
+    v.id = 'viewer-root'; v.className = 'fixed inset-0 z-[90] flex flex-col bg-slate-950/95 text-white'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', f.name);
+    v.innerHTML = `<div class="flex items-center gap-2 px-4 py-3" style="padding-top:max(.75rem,env(safe-area-inset-top))"><span class="min-w-0 flex-1 truncate text-sm font-semibold">${esc(f.name)}</span><span id="viewer-tools" class="flex gap-2"></span><button type="button" class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10" data-action="file-close" aria-label="Fermer"><i data-lucide="x" class="h-5 w-5"></i></button></div><div id="viewer-body" class="grid min-h-0 flex-1 place-items-center overflow-auto p-4"><p class="text-sm text-slate-300">Chargement…</p></div>`;
+    document.body.appendChild(v); icons();
+    try {
+      const b = await (await SYNC.readRaw(f.p)).arrayBuffer();
+      if (!v.isConnected) return;
+      url = URL.createObjectURL(new Blob([b], { type: typeOf(f.name) }));
+      const btn = 'grid h-10 w-10 place-items-center rounded-xl bg-white/10', view = typeOf(f.name) !== 'application/octet-stream';
+      fEl('viewer-tools').innerHTML = `${view ? `<a class="${btn}" href="${url}" target="_blank" rel="noopener" aria-label="Ouvrir dans un onglet"><i data-lucide="external-link" class="h-5 w-5"></i></a>` : ''}<a class="${btn}" href="${url}" download="${esc(f.name)}" aria-label="Télécharger"><i data-lucide="download" class="h-5 w-5"></i></a>`;
+      fEl('viewer-body').innerHTML = isImg(f.name) ? `<img src="${url}" alt="${esc(f.name)}" class="max-h-full max-w-full rounded-xl object-contain" />` : `<a class="btn btn-primary" href="${url}" ${view ? 'target="_blank" rel="noopener"' : `download="${esc(f.name)}"`}>${view ? 'Ouvrir le document' : 'Télécharger le fichier'}</a>`;
+      icons();
+    } catch (e) { const body = fEl('viewer-body'); if (body) body.innerHTML = `<p class="text-sm text-slate-300">${esc(e.message || String(e))}</p>`; }
+  }
+  async function remove(id, fid) {
+    const it = getItem(id), f = it && it.files.find(x => x.id === fid); if (!f) return;
+    if (!(await askConfirm({ title: 'Supprimer ce fichier ?', text: `« ${esc(f.name)} » sera retiré de la fiche et de ton dépôt.`, ok: 'Supprimer', danger: true }))) return;
+    try { if (SYNC.on()) await SYNC.removeFile(f.p, 'Pièce jointe retirée'); } catch (e) { return toast('Suppression impossible', e.message, null, 'danger'); }
+    const cur = getItem(id); if (!cur) return;
+    cur.files = cur.files.filter(x => x.id !== fid); save(); refresh(cur);
+  }
+  document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.files && t.files.length) add(t.dataset.files, t.files); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && fEl('viewer-root')) { e.stopImmediatePropagation(); close(); } }, true);
+  return { list, add, open, close, remove, safe, typeOf };
 })();
 
 /* ============================================================
@@ -1476,7 +1624,7 @@ function itemCard(it) {
     <div class="mt-3 flex flex-1 items-end justify-between gap-3 border-t border-slate-200/70 pt-2.5 dark:border-white/[0.06] sm:mt-4 sm:pt-3">
       <div class="min-w-0">
         <div class="hidden text-[11px] font-medium uppercase tracking-wide muted sm:block">${dateLabel(it)}</div>
-        <div class="text-sm font-semibold">${fmtDate(it.nextDate)}</div>
+        <div class="text-sm font-semibold">${fmtWhen(it)}</div>
         <div class="text-xs ${relCls(st)}">${relLabel(it)}</div>
       </div>
       <div class="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-2">${costBlock(it)}${doneBtn(it)}</div>
@@ -1511,8 +1659,8 @@ function rowItem(it, { cost = true } = {}) {
   return `<li data-swipe class="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-slate-900/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:hover:bg-white/[0.04]" data-action="edit" data-id="${it.id}" tabindex="0">
     ${catIcon(it.cat, 'sm')}
     <div class="min-w-0 flex-1">
-      <div class="flex items-center gap-2"><span class="truncate text-sm font-semibold">${esc(it.title)}</span>${it.asset ? `<span class="chip hidden sm:inline-flex">${esc(it.asset)}</span>` : ''}</div>
-      <div class="truncate text-xs ${relCls(st)}">${relLabel(it)} <span class="muted font-normal">· ${fmtDate(it.nextDate)}</span></div>
+      <div class="flex items-center gap-2"><span class="truncate text-sm font-semibold">${esc(it.title)}</span>${it.files.length ? '<i data-lucide="paperclip" class="h-3.5 w-3.5 shrink-0 muted"></i>' : ''}${it.asset ? `<span class="chip hidden sm:inline-flex">${esc(it.asset)}</span>` : ''}</div>
+      <div class="truncate text-xs ${relCls(st)}">${relLabel(it)} <span class="muted font-normal">· ${fmtWhen(it)}</span></div>
     </div>
     ${cost ? `<div class="hidden text-sm font-semibold tabular-nums sm:block ${it.cost ? '' : 'muted'}">${costText(it) || '—'}</div>` : ''}
     ${doneBtn(it, true)}
@@ -1524,7 +1672,7 @@ function itemRow(it) {
   return `<tr class="cursor-pointer transition hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03]" data-action="edit" data-id="${it.id}">
     <td class="px-4 py-3"><div class="flex items-center gap-3">${catIcon(it.cat, 'sm')}<div class="min-w-0"><div class="max-w-[280px] truncate font-semibold">${esc(it.title)}</div><div class="text-xs muted">${CATS[it.cat].short}${it.asset ? ' · ' + esc(it.asset) : ''}</div>${trackLine(it)}</div></div></td>
     <td class="whitespace-nowrap px-3 py-3 text-xs muted">${freqLabel(it.freq)}${it.km ? `<br>${nfInt.format(it.km)} km` : ''}</td>
-    <td class="whitespace-nowrap px-3 py-3"><div class="font-medium">${fmtDate(it.nextDate)}</div><div class="text-xs ${relCls(st)}">${relLabel(it)}</div></td>
+    <td class="whitespace-nowrap px-3 py-3"><div class="font-medium">${fmtWhen(it)}</div><div class="text-xs ${relCls(st)}">${relLabel(it)}</div></td>
     <td class="px-3 py-3">${pill(st)}</td>
     <td class="whitespace-nowrap px-3 py-3 text-right">${costBlock(it)}</td>
     <td class="px-4 py-3"><div class="flex items-center justify-end gap-1">${doneBtn(it, true)}<button type="button" class="icon-btn h-8 w-8" data-action="edit" data-id="${it.id}" aria-label="Modifier"><i data-lucide="pencil" class="h-4 w-4"></i></button></div></td>
@@ -1877,6 +2025,40 @@ function spendPanel(items) {
       <div><p class="mb-2 text-xs font-bold uppercase tracking-wider muted">Hausses de prix</p>${R.rises.length ? `<ul class="-mx-2 space-y-0.5">${R.rises.sort((a, b) => b.r.pct - a.r.pct).map(rise).join('')}</ul>` : '<p class="text-sm muted">Aucune hausse repérée sur un an. Quand un tarif change, modifie le coût dans la fiche : le hub garde l’ancien prix pour comparer.</p>'}</div>
     </div></section>`;
 }
+/* Budget de l'année : payé et prévu, mois par mois et par catégorie, comparé au budget que Théo se fixe */
+function yearPanel(items) {
+  const R = budgetYears(), Y = Math.min(R.max, Math.max(R.min, ui.budgetYear || today().getFullYear())), B = yearBudget(items, Y), goals = state.finance.budgets;
+  ui._year = B;
+  const shown = CAT_ORDER.filter(c => B.cats[c] || (goals[c] && ui.cat === 'all' && !ui.q)).map(c => ({ c, paid: 0, plan: 0, ...B.cats[c], goal: goals[c] || 0 })).map(x => ({ ...x, total: x.paid + x.plan })).sort((a, b) => b.total - a.total);
+  const max = Math.max(1, ...shown.map(x => Math.max(x.total, x.goal))), goal = sum(shown.map(x => x.goal)), over = sum(shown.filter(x => x.goal).map(x => x.total)) - goal; // seulement les catégories qui ont un budget
+  const step = (d, icon, label) => { const y = Y + d, ok = y >= R.min && y <= R.max; return `<button type="button" class="icon-btn h-9 w-9 ${ok ? '' : 'opacity-30'}" data-action="budget-year" data-value="${y}" ${ok ? '' : 'disabled'} aria-label="${label}"><i data-lucide="${icon}" class="h-4 w-4"></i></button>`; };
+  const tile = (label, v, cls = '') => `<div class="rounded-xl bg-slate-900/[0.03] p-2.5 dark:bg-white/[0.03]"><div class="text-[11px] font-semibold muted">${label}</div><div class="font-extrabold tabular-nums ${cls}">${v}</div></div>`;
+  const red = 'text-red-600 dark:text-red-400';
+  const row = x => {
+    const col = catColor(x.c), w = v => `width:${Math.round(v / max * 1000) / 10}%`, gap = x.total - x.goal;
+    return `<li class="py-2.5"><div class="flex items-center gap-2.5 sm:gap-3">${catIcon(x.c, 'sm')}<span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">${CATS[x.c].label}</span><span class="block text-[11px] muted">${eur0(x.paid)} payés${x.plan ? ` · ${eur0(x.plan)} prévus` : ''}</span></span><span class="shrink-0 text-right"><span class="block text-sm font-bold tabular-nums">${eur0(x.total)}</span>${x.goal ? `<span class="block text-[11px] font-semibold ${gap > 0.5 ? red : 'text-emerald-600 dark:text-emerald-400'}">${gap > 0.5 ? `dépasse de ${eur0(gap)}` : `${eur0(-gap)} de marge`}</span>` : ''}</span>
+      <span class="relative w-[5rem] shrink-0"><input class="input px-2 py-1.5 pr-5 text-right text-sm tabular-nums" type="number" min="0" step="10" inputmode="numeric" data-change="budget" data-cat="${x.c}" value="${x.goal || ''}" placeholder="${Math.round(x.total)}" aria-label="Budget annuel : ${CATS[x.c].label}" title="Budget annuel que tu te fixes" /><span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs muted">€</span></span></div>
+      <div class="relative mt-2 flex h-1.5 overflow-hidden rounded-full bg-slate-900/5 dark:bg-white/[0.06]"><span style="${w(x.paid)};background:${col}"></span><span style="${w(x.plan)};background:${col};opacity:.35"></span>${x.goal ? `<span class="absolute inset-y-0 w-0.5 bg-slate-900 dark:bg-white" style="left:calc(${Math.round(x.goal / max * 1000) / 10}% - 2px)"></span>` : ''}</div></li>`;
+  };
+  return `<section class="card mb-6 p-4 sm:p-5">
+    ${panelHead('wallet', 'emerald', `Budget ${Y}`, 'Ce qui est payé, et ce qui reste prévu', `<span class="flex shrink-0">${step(-1, 'chevron-left', 'Année précédente')}${step(1, 'chevron-right', 'Année suivante')}</span>`)}
+    <div class="mb-4 grid grid-cols-3 gap-2 text-center">${tile('Payé', eur0(B.paid))}${tile('Reste prévu', eur0(B.plan))}${goal ? tile(over > 0.5 ? 'Dépassement' : 'Marge', eur0(Math.abs(over)), over > 0.5 ? red : 'text-emerald-600 dark:text-emerald-400') : tile('Total', eur0(B.paid + B.plan))}</div>
+    <div class="grid gap-6 lg:grid-cols-2">
+      <div class="min-w-0"><div class="relative h-56 min-w-0 sm:h-64"><canvas id="ch-year" aria-label="Payé et prévu par mois en ${Y}" role="img"></canvas></div></div>
+      <div class="min-w-0">${shown.length ? `<p class="flex justify-between text-[11px] font-bold uppercase tracking-wider muted"><span>Par catégorie</span><span>Budget annuel</span></p><ul class="divide-y divide-slate-200/70 dark:divide-white/[0.06]">${shown.map(row).join('')}</ul>` : '<p class="text-sm muted">Aucune dépense notée ni prévue cette année-là.</p>'}</div>
+    </div>
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-white/[0.06]"><p class="min-w-0 flex-1 basis-64 text-xs muted">Les prélèvements mensuels sont comptés depuis leur date de début, ou depuis leur ajout au hub.</p><button type="button" class="btn btn-soft px-3 py-1.5 text-xs" data-action="budget-csv"><i data-lucide="sheet" class="h-3.5 w-3.5"></i>Exporter pour tableur</button></div>
+  </section>`;
+}
+function exportCSV() {
+  const B = ui._year || yearBudget(state.items, today().getFullYear()), KIND = { paid: 'Payé', debit: 'Prélèvement mensuel', plan: 'Prévu' };
+  // une cellule qui commence par = + - @ serait exécutée comme une formule par le tableur
+  const cell = v => { let t = String(v ?? ''); if (/^[=+\-@\t]/.test(t)) t = "'" + t; return /[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const lines = [['Date', 'Catégorie', 'Échéance', 'Rattaché à', 'Montant (€)', 'Type'].join(';'), ...B.rows.map(r => [fmtDay(r.date), cell(CATS[r.it.cat].label), cell(r.it.title), cell(r.it.asset), r.v.toFixed(2).replace('.', ','), KIND[r.kind]].join(';'))];
+  download(`budget-${B.year}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+  toast('Budget exporté', `${B.rows.length} ligne${pl(B.rows.length)} pour ${B.year}, à ouvrir dans Excel ou LibreOffice.`);
+}
+const fmtDay = d => d.split('-').reverse().join('/');
 function viewTimeline() {
   const items = scoped(null).filter(i => !i.archived);
   const proj = buildProjection(items);
@@ -1885,11 +2067,12 @@ function viewTimeline() {
   const peak = proj.reduce((m, b) => (b.total > m.total ? b : m), proj[0]);
   const evCount = sum(proj.map(b => b.events.length));
   return `<div class="mb-6">${catChips()}${ui.q ? `<div class="mt-3 flex flex-wrap items-center gap-2 text-sm muted"><i data-lucide="search" class="h-4 w-4"></i>Filtré sur « <span class="font-semibold text-slate-900 dark:text-white">${esc(ui.q)}</span> »<button type="button" class="btn btn-ghost px-2 py-1 text-xs" data-action="clear-search">Effacer</button></div>` : ''}</div>
-  <div class="mb-6 grid gap-4 sm:grid-cols-3">
+  <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
     ${kpi({ icon: 'wallet', label: 'Total sur 12 mois', value: eur0(total), sub: 'Échéances + prélèvements mensuels', tone: 'indigo' })}
     ${kpi({ icon: 'calendar-days', label: 'Moyenne / mois', value: eur0(total / 12), sub: `${evCount} échéance${pl(evCount)} prévue${pl(evCount)}`, tone: 'violet' })}
-    ${kpi({ icon: 'trending-up', label: 'Mois le plus chargé', value: peak && peak.total ? cap(dfMonth.format(peak.date)) : '—', sub: peak && peak.total ? `${eur0(peak.total)} estimés` : 'Aucune dépense prévue', tone: 'amber', small: true })}
+    <div class="col-span-2 sm:col-span-1 [&>*]:h-full">${kpi({ icon: 'trending-up', label: 'Mois le plus chargé', value: peak && peak.total ? cap(dfMonth.format(peak.date)) : '—', sub: peak && peak.total ? `${eur0(peak.total)} estimés` : 'Aucune dépense prévue', tone: 'amber', small: true })}</div>
   </div>
+  ${yearPanel(scoped(null))}
   ${spendPanel(scoped(null))}
   <section class="card mb-6 p-5">
     ${panelHead('chart-column', 'indigo', 'Dépenses prévues mois par mois', 'Empilées par catégorie · clique sur un mois pour voir le détail')}
@@ -2138,7 +2321,25 @@ function mountOverview() {
   const d = fEl('ch-donut'); if (d) mountDonut(d, live);
   const b = fEl('ch-bars'); if (b) mountBars(b, buildProjection(live), { onBar: () => nav('timeline') });
 }
+function mountYear(canvas, B) {
+  const tt = tooltipStyle(), rgb = isDark() ? '129,140,248' : '99,102,241';
+  const bar = (label, k, bg) => ({ label, data: B.months.map(m => Math.round(m[k])), backgroundColor: bg, borderRadius: 4, borderSkipped: false, maxBarThickness: 30, stack: 's' });
+  charts.push(new Chart(canvas, {
+    type: 'bar',
+    data: { labels: B.months.map(m => cap(dfMonthShort.format(m.date).replace('.', ''))), datasets: [bar('Payé', 'paid', `rgb(${rgb})`), bar('Prévu', 'plan', `rgba(${rgb},.35)`)] },
+    options: {
+      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      scales: { x: { stacked: true, grid: { display: false }, border: { display: false } }, y: { stacked: true, beginAtZero: true, border: { display: false }, ticks: { callback: v => eur0(v), maxTicksLimit: 5 } } },
+      plugins: {
+        legend: { display: true, position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 16 } },
+        tooltip: { ...tt, filter: i => i.raw > 0, callbacks: { title: i => (i.length ? cap(dfMonth.format(B.months[i[0].dataIndex].date)) : ''), label: c => ` ${c.dataset.label} : ${eur0(c.raw)}` } },
+      },
+    },
+  }));
+}
 function mountTimeline() {
+  const y = fEl('ch-year');
+  if (y && ui._year) mountYear(y, ui._year);
   const c = fEl('ch-timeline');
   if (c) mountBars(c, ui._proj, { legend: true, onBar: i => { const el = fEl('m-' + i); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
 }
@@ -2364,7 +2565,7 @@ function formHTML(it, isEdit) {
       </div>
       <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
         ${archived}
-        <div><span class="label">Catégorie</span><div id="f-cats" class="grid grid-cols-4 gap-2">${catBtns}</div><input type="hidden" id="f-cat" /></div>
+        <${isEdit ? 'details' : 'div'}>${isEdit ? '<summary class="flex cursor-pointer select-none items-center gap-2 text-sm"><span class="label mb-0">Catégorie</span><span id="f-cat-now" class="font-semibold"></span><i data-lucide="chevron-down" class="chev ml-auto h-4 w-4 transition"></i></summary>' : '<span class="label">Catégorie</span>'}<div id="f-cats" class="grid grid-cols-4 gap-2 ${isEdit ? 'mt-3' : ''}">${catBtns}</div><input type="hidden" id="f-cat" /></${isEdit ? 'details' : 'div'}>
         <div id="f-tpl-wrap" class="hidden"><span class="label">Suggestions en un clic</span><div id="f-tpls" class="flex flex-wrap gap-1.5"></div></div>
         <div><label class="label" for="f-title">Titre</label><input id="f-title" class="input" maxlength="120" placeholder="Ex. Vidange, Ramonage, Assurance habitation…" autocomplete="off" /></div>
         <div>
@@ -2373,7 +2574,7 @@ function formHTML(it, isEdit) {
           <div class="mt-2.5 flex flex-wrap items-center gap-2 text-sm"><span class="muted">Tous les</span><input id="f-n" type="number" min="1" max="99" class="input w-20 py-1.5 text-center" aria-label="Intervalle" /><select id="f-unit" class="input w-auto py-1.5" aria-label="Unité"><option value="day">jour(s)</option><option value="week">semaine(s)</option><option value="month">mois</option><option value="year">an(s)</option><option value="once">une seule fois</option></select></div>
         </div>
         <div class="grid gap-5 sm:grid-cols-2">
-          <div><label class="label" for="f-date" id="f-date-label">Prochaine échéance</label><input id="f-date" type="date" class="input" /><div class="mt-2 flex flex-wrap gap-1.5">${dateChips}</div></div>
+          <div><label class="label" for="f-date" id="f-date-label">Prochaine échéance</label><div class="flex gap-2"><input id="f-date" type="date" class="input min-w-0 flex-1" /><input id="f-time" type="time" class="input w-[6.5rem] shrink-0" aria-label="Heure (facultative)" title="Heure (facultative) : pour un rendez-vous" /></div><div class="mt-2 flex flex-wrap gap-1.5">${dateChips}</div></div>
           <div><label class="label" for="f-cost">Coût estimé</label><div class="flex gap-2"><div class="relative min-w-0 flex-1"><input id="f-cost" type="number" min="0" step="0.01" inputmode="decimal" class="input pr-8" placeholder="0" /><span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm muted">€</span></div><select id="f-cp" class="input w-auto" aria-label="Période du coût"><option value="occurrence">par échéance</option><option value="month">par mois</option><option value="year">par an</option></select></div><p id="f-annual" class="mt-2 text-xs muted"></p></div>
         </div>
         <details class="rounded-2xl border border-slate-200/80 dark:border-white/[0.07]" ${isEdit ? 'open' : ''}>
@@ -2397,6 +2598,7 @@ function formHTML(it, isEdit) {
           </div>
         </details>
         ${history}
+        ${isEdit ? `<div><span class="label">Pièces jointes</span><div id="f-files">${FILES.list(it)}</div></div>` : ''}
         <p id="f-error" class="hidden rounded-xl bg-red-500/10 px-3 py-2 text-sm font-medium text-red-600 dark:text-red-400" role="alert"></p>
       </div>
       <div class="flex items-center gap-2 border-t border-slate-200/80 px-5 py-4 dark:border-white/[0.07]">
@@ -2416,6 +2618,7 @@ function openForm(item = null, presetCat = null, preset = {}) {
   fEl('f-unit').value = it.freq.unit;
   fEl('f-n').value = it.freq.unit === 'once' ? '' : it.freq.n;
   fEl('f-date').value = it.nextDate;
+  fEl('f-time').value = it.time || '';
   fEl('f-cost').value = it.cost || '';
   fEl('f-cp').value = it.costPeriod;
   fEl('f-asset').value = it.asset || '';
@@ -2511,8 +2714,9 @@ function closeModal() { fEl('modal-root').innerHTML = ''; formCtx = null; docume
 function syncCat(cat, applyDefaults) {
   fEl('f-cat').value = cat || '';
   $$('#f-cats [data-value]').forEach(b => { const on = b.dataset.value === cat; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  if (fEl('f-cat-now')) fEl('f-cat-now').textContent = cat ? CATS[cat].label : '';
   const wrap = fEl('f-tpl-wrap');
-  if (cat && TEMPLATES[cat]) {
+  if (cat && TEMPLATES[cat] && !(formCtx && formCtx.id)) { // suggestions : seulement à l'ajout
     wrap.classList.remove('hidden');
     fEl('f-tpls').innerHTML = TEMPLATES[cat].map((t, i) => `<button type="button" class="fchip" data-action="tpl" data-index="${i}">${esc(t.t)}${t.c ? `<span class="opacity-60">${eur(t.c)}${t.cp === 'month' ? '/m' : t.cp === 'year' ? '/an' : ''}</span>` : ''}</button>`).join('');
   } else wrap.classList.add('hidden');
@@ -2597,6 +2801,7 @@ function submitForm(e) {
     title: title.slice(0, 120), cat,
     freq: { n: unit === 'once' ? 0 : Math.max(1, Math.min(99, parseInt(fEl('f-n').value) || 1)), unit },
     nextDate: date,
+    time: fEl('f-time').value.slice(0, 5),
     cost: Math.max(0, parseFloat(fEl('f-cost').value) || 0),
     costPeriod: unit === 'once' ? 'occurrence' : fEl('f-cp').value,
     asset: fEl('f-asset').value.trim().slice(0, 60),
@@ -2624,7 +2829,7 @@ function submitForm(e) {
     if (!it.history.some(h => h.date === ts)) it.history.unshift({ date: ts, cost: eventCost(it) || null });
   }
   rollAuto(); save(); closeModal(); renderAll();
-  toast(isNew ? 'Ajouté au hub' : 'Modifications enregistrées', `${it.title} · ${dateLabel(it)} : ${fmtDate(it.nextDate)}`);
+  toast(isNew ? 'Ajouté au hub' : 'Modifications enregistrées', `${it.title} · ${dateLabel(it)} : ${fmtWhen(it)}`);
 }
 
 /* ============================================================
@@ -2648,6 +2853,7 @@ function applyDone(it, o = {}) {
     it.nextDate = fmt(next);
   } else it.nextDate = fmt(addPeriod(parse(it.lastDone), it.freq.n, it.freq.unit));
   it.shiftedFrom = null;
+  if (it.anchor !== 'due') it.time = ''; // l'heure de ce rendez-vous-là ne vaut pas pour le suivant
   return it;
 }
 /* Repousse l'échéance (depuis aujourd'hui si elle est déjà passée), sans rien noter dans l'historique.
@@ -2704,9 +2910,10 @@ function exportICS() {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Life & Home Hub//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Life & Home Hub'];
   for (const it of items) {
     const d = parse(it.nextDate);
-    L.push('BEGIN:VEVENT', `UID:${it.id}@life-home-hub`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${it.nextDate.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${fmt(addDays(d, 1)).replace(/-/g, '')}`, `SUMMARY:${e(it.title)}`,
+    L.push('BEGIN:VEVENT', `UID:${it.id}@life-home-hub`, `DTSTAMP:${stamp}`, ...(it.time ? [`DTSTART:${it.nextDate.replace(/-/g, '')}T${it.time.replace(':', '')}00`, 'DURATION:PT1H'] : [`DTSTART;VALUE=DATE:${it.nextDate.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${fmt(addDays(d, 1)).replace(/-/g, '')}`]), `SUMMARY:${e(it.title)}`,
       `DESCRIPTION:${e([CATS[it.cat].label, freqLabel(it.freq), it.cost ? 'Coût estimé : ' + costText(it) : '', it.notes].filter(Boolean).join(' — '))}`, `CATEGORIES:${e(CATS[it.cat].label)}`);
     if (it.freq.unit !== 'once') L.push(`RRULE:FREQ=${{ day: 'DAILY', week: 'WEEKLY', month: 'MONTHLY', year: 'YEARLY' }[it.freq.unit]};INTERVAL=${it.freq.n}`);
+    if (it.time) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${e(it.title)}`, 'TRIGGER:-PT1H', 'END:VALARM');
     L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${e(it.title)}`, 'TRIGGER:-P7D', 'END:VALARM', 'END:VEVENT');
   }
   const cancels = cancelWatch();
@@ -2718,19 +2925,19 @@ function exportICS() {
 }
 /* Copies du dossier de sauvegarde : un clic passe par l'import (confirmation et copie de secours) */
 let copyList = [];
-async function openCopies() {
+async function openCopies(git = false) {
   let list;
-  try { list = await AUTOFILE.copies(); }
-  catch (e) { toast('Dossier illisible', 'Le hub n’a pas pu lire ton dossier de sauvegarde : il a peut-être été déplacé.', null, 'danger'); return; }
+  try { list = await (git ? SYNC.versions() : AUTOFILE.copies()); }
+  catch (e) { if (git) return toast('Versions indisponibles', e.message, null, 'warn'); toast('Dossier illisible', 'Le hub n’a pas pu lire ton dossier de sauvegarde : il a peut-être été déplacé.', null, 'danger'); return; }
   if (!list) return;
   copyList = list;
   const td = fmt(today()), ko = n => (n / 1024).toFixed(1).replace('.', ',') + ' Ko';
-  const rows = list.map(c => `<li class="flex items-center gap-3 rounded-2xl border border-slate-200/80 px-4 py-3 dark:border-white/[0.07]"><i data-lucide="file-json" class="h-4 w-4 shrink-0 muted"></i><span class="min-w-0 flex-1 text-sm"><span class="font-semibold">${c.day === td ? 'Aujourd’hui' : fmtDate(c.day)}</span> <span class="muted">· écrite le ${dfStamp.format(c.at)} · ${ko(c.size)}</span></span><button type="button" class="btn btn-soft px-3 py-1.5 text-xs" data-action="restore-copy" data-id="${esc(c.name)}"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>Restaurer</button></li>`).join('');
+  const rows = list.map(c => `<li class="flex items-center gap-3 rounded-2xl border border-slate-200/80 px-4 py-3 dark:border-white/[0.07]"><i data-lucide="file-json" class="h-4 w-4 shrink-0 muted"></i><span class="min-w-0 flex-1 text-sm"><span class="font-semibold">${c.day === td ? 'Aujourd’hui' : fmtDate(c.day)}</span> <span class="muted">· ${git ? `${dfStamp.format(c.at)} · ${esc(c.who)}` : `écrite le ${dfStamp.format(c.at)} · ${ko(c.size)}`}</span></span><button type="button" class="btn btn-soft px-3 py-1.5 text-xs" data-action="restore-copy" data-id="${esc(c.name)}"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>Restaurer</button></li>`).join('');
   fEl('modal-root').innerHTML = `<div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="k-title">
     <div class="modal-backdrop absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-action="close-modal"></div>
     <div class="modal-panel relative w-full max-w-lg overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#11142a] sm:rounded-3xl">
-      <div class="flex items-center gap-3 border-b border-slate-200/80 px-5 py-4 dark:border-white/[0.07]"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl ${TONES.indigo}"><i data-lucide="folder-clock" class="h-[18px] w-[18px]"></i></span><div class="min-w-0 flex-1"><h2 id="k-title" class="font-bold">Restaurer depuis mon dossier</h2><p class="truncate text-xs muted">« ${esc(AUTOFILE.info().name || '')} » · ${list.length} copie${pl(list.length)}</p></div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Fermer"><i data-lucide="x" class="h-5 w-5"></i></button></div>
-      <div class="max-h-[60vh] overflow-y-auto px-5 py-5">${rows ? `<ul class="space-y-2">${rows}</ul>` : '<p class="text-sm muted">Aucune copie datée dans ce dossier pour l’instant.</p>'}<p class="mt-4 text-xs muted">Le hub reprend tout le contenu de la copie choisie. L’état actuel est d’abord gardé en copie de secours dans ce navigateur.</p></div>
+      <div class="flex items-center gap-3 border-b border-slate-200/80 px-5 py-4 dark:border-white/[0.07]"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl ${TONES.indigo}"><i data-lucide="folder-clock" class="h-[18px] w-[18px]"></i></span><div class="min-w-0 flex-1"><h2 id="k-title" class="font-bold">${git ? 'Versions précédentes' : 'Restaurer depuis mon dossier'}</h2><p class="truncate text-xs muted">${git ? 'Gardées dans ton dépôt privé' : `« ${esc(AUTOFILE.info().name || '')} »`} · ${list.length} ${git ? 'version' : 'copie'}${pl(list.length)}</p></div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Fermer"><i data-lucide="x" class="h-5 w-5"></i></button></div>
+      <div class="max-h-[60vh] overflow-y-auto px-5 py-5">${rows ? `<ul class="space-y-2">${rows}</ul>` : `<p class="text-sm muted">${git ? 'Aucune version pour l’instant.' : 'Aucune copie datée dans ce dossier pour l’instant.'}</p>`}<p class="mt-4 text-xs muted">Le hub reprend tout le contenu de la copie choisie. L’état actuel est d’abord gardé en copie de secours dans ce navigateur.${git ? ' Les autres appareils suivront.' : ''}</p></div>
     </div></div>`;
   document.body.style.overflow = 'hidden';
   icons();
@@ -2872,6 +3079,8 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'nav': e.preventDefault(); nav(el.dataset.view); break;
     case 'copy': copyText(v, el.dataset.label); break;
+    case 'budget-year': ui.budgetYear = +v; renderView(); break;
+    case 'budget-csv': exportCSV(); break;
     case 'week': ui.weekOff = +v ? 1 : 0; renderView(); break;
     case 'goto': e.preventDefault(); nav(el.dataset.view, { status: el.dataset.status }); break;
     case 'add': openForm(null, el.dataset.cat || defaultCat(), { asset: el.dataset.asset || '' }); break;
@@ -2915,6 +3124,10 @@ document.addEventListener('click', e => {
     case 'autofile-copies': openCopies(); break;
     case 'restore-copy': restoreCopy(id); break;
     case 'sync-now': SYNC.now(); break;
+    case 'sync-versions': openCopies(true); break;
+    case 'file-open': FILES.open(id, el.dataset.file); break;
+    case 'file-del': FILES.remove(id, el.dataset.file); break;
+    case 'file-close': FILES.close(); break;
     case 'sync-off': SYNC.disconnect(); break;
     case 'push-on': PUSH.enable(); break;
     case 'push-off': PUSH.disable(); break;
@@ -2931,6 +3144,7 @@ document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.change;
   if (!k) return;
   if (k === 'sort') { ui.sort = e.target.value; renderView(); return; }
+  if (k === 'budget') { const b = state.finance.budgets, n = Math.round(parseFloat(e.target.value)); if (n > 0) b[e.target.dataset.cat] = n; else delete b[e.target.dataset.cat]; save(); renderView(); return; }
   if (k === 'odo') {
     const name = e.target.dataset.asset, km = parseInt(e.target.value, 10), known = odoOf(name);
     if (!name) return;
@@ -3749,6 +3963,7 @@ const FIN = (() => {
       savings: arr(f.savings).map(x => ({ id: String(x.id || uid()), type: TYPES[x.type] ? x.type : 'autre', label: String(x.label || '').slice(0, 60), balance: x.balance ?? '', monthly: x.monthly ?? '', rate: x.rate ?? '' })),
       debts: arr(f.debts).map(x => ({ id: String(x.id || uid()), label: String(x.label || '').slice(0, 60), monthly: x.monthly ?? '', remaining: x.remaining ?? '', end: ISO.test(x.end || '') ? x.end : '' })),
       history: arr(f.history).filter(h => /^\d{4}-\d{2}$/.test(h.m)).map(h => ({ m: h.m, savings: +h.savings || 0, debts: +h.debts || 0 })).slice(-120),
+      budgets: Object.fromEntries(Object.entries(isObj(f.budgets) ? f.budgets : {}).filter(([c, v]) => CATS[c] && +v > 0).map(([c, v]) => [c, +v])), // budget annuel visé par catégorie
       goals: arr(f.goals).map(x => ({ id: String(x.id || uid()), label: String(x.label || '').slice(0, 60), target: x.target ?? '', saved: x.saved ?? '', date: ISO.test(x.date || '') ? x.date : '', project: String(x.project || '').slice(0, 60) })),
     };
   }
@@ -4477,6 +4692,7 @@ const LIFE = (() => {
     const day = d => days.find(x => x.date === d);
     const live = liveItems().filter(isReminder), lateItems = live.filter(i => statusOf(i) === 'late').sort(byDate);
     live.filter(i => inWeek(i.nextDate) && !lateItems.includes(i)).sort(byDate).forEach(i => day(i.nextDate).items.push(i));
+    days.forEach(d => d.items.sort((a, b) => (a.time || '99').localeCompare(b.time || '99')));
     const steps = upcomingSteps(daysUntil(end));
     steps.filter(x => inWeek(x.i.d)).forEach(x => day(x.i.d).steps.push(x));
     cancelWatch().filter(x => inWeek(x.ci.by)).forEach(x => day(x.ci.by).cancels.push(x));
@@ -4707,8 +4923,8 @@ const LIFE = (() => {
 const state = load();
 const firstRun = !!state.seeded;
 delete state.seeded;
-const ui = { view: null, q: '', hit: null, status: 'all', cat: 'all', sort: 'date', mode: state.settings.listMode === 'table' ? 'table' : 'cards', mobileNav: false, weekOff: 0, animate: true, booted: false, _proj: null };
-if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, eventCost, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, spendReport, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, FIN, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
+const ui = { view: null, q: '', hit: null, status: 'all', cat: 'all', sort: 'date', mode: state.settings.listMode === 'table' ? 'table' : 'cards', mobileNav: false, weekOff: 0, budgetYear: 0, animate: true, booted: false, _proj: null, _year: null };
+if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, eventCost, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, spendReport, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, FIN, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, FILES, yearBudget, hourText, fmtWhen, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
 { const a = rollAuto(), b = LIFE.roll(), c = !state.settings.since; if (c) state.settings.since = Date.now(); if (a || b || c || firstRun) save(); }
 applyTheme();
 if (!location.hash) history.replaceState(null, '', '#/semaine');
