@@ -1078,7 +1078,7 @@ function agendaOf() {
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 const SYNC = (() => {
-  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 3; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
+  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 4; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
   const LOCAL = ['theme', 'collapsed', 'listMode', 'notify', 'lastNotify', 'lastExport', 'exportSnooze', 'since', 'qLater']; // réglages propres à chaque appareil
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   let cfg = read(KEY), status = cfg ? 'idle' : 'off', error = '', timer = null, running = false, again = false, applying = false, typed = 0, remote = null;
@@ -1157,7 +1157,7 @@ const SYNC = (() => {
     const p = d && parseState(d); if (!p) return null;
     return JSON.parse(JSON.stringify({ items: p.items, settings: shared(p.settings), life: p.life, odo: p.odo, questionnaire: d.questionnaire || {} }));
   }
-  const isEmpty = d => !d.items.length && !['people', 'outings', 'ideas', 'projects', 'salons', 'notes', 'shopping', 'mkTodo', 'mkIdeas', 'diet'].some(k => d.life[k].length);
+  const isEmpty = d => !d.items.length && !['people', 'outings', 'ideas', 'projects', 'salons', 'notes', 'shopping', 'mkTodo', 'mkIdeas', 'diet', 'poids'].some(k => d.life[k].length);
   function apply(next) {
     applying = true;
     try {
@@ -2248,7 +2248,7 @@ function viewHTML(v) {
   else if (v === 'timeline') html = viewTimeline();
   else if (v === 'settings') html = viewSettings();
   else if (v === 'questionnaire') html = Q.view();
-  else if (VIEWS[v].life) html = LIFE.view(v);
+  else if (VIEWS[v].life) { html = LIFE.view(v); if (v === 'forme') mount = LIFE.mountWeight; }
   else { html = viewModule(v); if (v === 'contrats') mount = mountMeters; }
   // « Toutes les échéances » place déjà ce bloc elle-même ; partout ailleurs il vient en tête
   if (v !== 'all' && ui.q.trim()) html = SEARCH.block(ui.q) + html;
@@ -3907,7 +3907,7 @@ const LIFE = (() => {
   const demoProjects = () => state.life.projects.filter(p => !p.date && p.steps.every(s => !s.done && !s.d) && DEMO_PROJECTS.includes(print(JSON.stringify([p.title, p.notes, p.steps.map(s => s.t)]))));
   function normalizeLife(l) {
     if (l == null || typeof l !== 'object') l = {};
-    const sp = l.sport && typeof l.sport === 'object' ? l.sport : {};
+    const sp = l.sport && typeof l.sport === 'object' ? l.sport : {}, co = l.coach && typeof l.coach === 'object' ? l.coach : {};
     const days = Array.from({ length: 7 }, (_, i) => { const d = (Array.isArray(sp.days) && sp.days[i]) || {}; return { a: S(d.a, 120), min: S(d.min, 4), done: !!d.done }; });
     const meals = Array.from({ length: 7 }, (_, i) => { const d = (Array.isArray(l.meals) && l.meals[i]) || {}; return { midi: S(d.midi, 120), soir: S(d.soir, 120) }; });
     return {
@@ -3916,6 +3916,8 @@ const LIFE = (() => {
       ideas: arr(l.ideas, item),
       sport: { goal: S(sp.goal ?? '3', 2), week: D(sp.week), days, log: arr(sp.log, x => ({ w: D(x.w), n: +x.n || 0, goal: +x.goal || 0 })).filter(x => x.w).slice(-26) },
       diet: arr(l.diet, item), meals, shopping: arr(l.shopping, item), mealIdeas: arr(l.mealIdeas, item),
+      coach: { kg: S(co.kg, 6), kcal: S(co.kcal, 6), prot: S(co.prot, 6) }, // objectifs : poids, calories et protéines par jour
+      poids: arr(l.poids, x => ({ id: ID(x), d: D(x.d), kg: S(x.kg, 6), cm: S(x.cm, 6) })).slice(-500),
       dishes: arr(l.dishes, x => ({ id: ID(x), name: S(x.name, 120), ing: S(x.ing, 600) })).filter(x => x.name.trim()),
       projects: arr(l.projects, x => ({ id: ID(x), type: PTYPES[x.type] ? x.type : 'perso', title: S(x.title, 120), date: D(x.date), notes: S(x.notes, 4000), steps: arr(x.steps, item), collapsed: !!x.collapsed })),
       salons: arr(l.salons, x => ({ id: ID(x), name: S(x.name, 120), date: D(x.date), end: D(x.end), place: S(x.place, 120), status: SST[x.status] ? x.status : 'repere', notes: S(x.notes, 4000), steps: arr(x.steps, item) })),
@@ -3968,6 +3970,23 @@ const LIFE = (() => {
   const activeSalon = s => s.status !== 'fait' && s.status !== 'refuse';
   const nextSalon = () => state.life.salons.filter(s => activeSalon(s) && s.date && daysUntil(s.end || s.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
   const sportStats = () => { const sp = state.life.sport, pl_ = sp.days.filter(d => d.a.trim()), dn = pl_.filter(d => d.done); return { planned: pl_.length, done: dn.length, goal: num(sp.goal), mins: sum(dn.map(d => num(d.min))) }; };
+  /* Suivi du poids : moyenne des 7 derniers jours, rythme par semaine (tendance sur 4 semaines) et conseil après 3 semaines */
+  const nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+  function weightStats() {
+    const T = fmt(today()), list = state.life.poids.filter(p => p.d && p.d <= T && num(p.kg)).sort((a, b) => a.d.localeCompare(b.d));
+    if (!list.length) return null;
+    const kg = p => num(p.kg), last = list[list.length - 1], ago = p => daysBetween(parse(p.d), parse(last.d));
+    const week = list.filter(p => ago(p) < 7).map(kg), avg = sum(week) / week.length;
+    const pts = list.filter(p => ago(p) <= 28).map(p => [-ago(p), kg(p)]), n = pts.length, span = -pts[0][0];
+    let perWeek = null;
+    if (n > 2 && span >= 10) {
+      const mx = sum(pts.map(p => p[0])) / n, my = sum(pts.map(p => p[1])) / n;
+      perWeek = 7 * sum(pts.map(([x, y]) => (x - mx) * (y - my))) / sum(pts.map(([x]) => (x - mx) ** 2));
+    }
+    const goal = num(state.life.coach.kg), start = kg(list[0]), left = goal ? avg - goal : 0;
+    const advice = perWeek == null || span < 20 || left < 0.5 ? '' : perWeek > -0.25 ? 'slow' : perWeek < -1 ? 'fast' : 'ok';
+    return { list, last, avg, perWeek, goal, start, left, advice, ratio: goal && start !== goal ? (start - avg) / (start - goal) : 0 };
+  }
   function upcomingSteps(days) {
     const l = state.life, out = [];
     const add = (list, path, src, view) => list.forEach(i => { if (!i.done && i.d && daysUntil(i.d) <= days) out.push({ i, path: `${path}.${i.id}`, src, view }); });
@@ -4130,20 +4149,63 @@ const LIFE = (() => {
   }
 
   /* ---------- Sport & repas ---------- */
+  function weightPanel() {
+    const l = state.life, w = weightStats(), signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + nf1.format(Math.abs(v));
+    const rows = [...l.poids].sort((a, b) => (b.d || '9').localeCompare(a.d || '9'));
+    const cols = 'grid grid-cols-[minmax(0,1fr)_3.5rem_3.5rem_1.75rem] items-center gap-1.5', cell = (p, k, label) => inp(`poids.${p.id}.${k}`, p[k], `inputmode="decimal" placeholder="—" data-life-r aria-label="${label}"`, 'input px-1 py-1.5 text-center tabular-nums');
+    const row = p => `<div class="${cols}">${inp(`poids.${p.id}.d`, p.d, 'type="date" data-life-r aria-label="Date de la pesée"', 'input min-w-0 px-2 py-1.5')}${cell(p, 'kg', 'Poids en kilos')}${cell(p, 'cm', 'Tour de taille en centimètres')}${del(`poids.${p.id}`, 'Supprimer la pesée')}</div>`;
+    const target = (k, label, ph) => `<label class="block"><span class="label">${label}</span>${inp('coach.' + k, l.coach[k], `inputmode="decimal" placeholder="${ph}" data-life-r`, 'input px-2 py-1.5 text-center tabular-nums')}</label>`;
+    const ADVICE = {
+      slow: ['trending-up', 'Ça descend très lentement : enlève environ 150 kcal par jour, ou marche un peu plus.'],
+      fast: ['gauge', 'Tu perds vite : ajoute environ 150 kcal par jour pour protéger tes muscles.'],
+      ok: ['thumbs-up', 'Bon rythme : ne change rien.'],
+    };
+    return `<section class="card min-w-0 p-5">${panelHead('scale', 'emerald', 'Suivi du poids', 'Le matin à jeun, 3 fois par semaine : c’est la moyenne qui compte', `<button type="button" class="btn btn-soft shrink-0 px-2.5 py-1.5 text-xs" data-life-add="poids">${ic('plus', 'h-3.5 w-3.5')}Pesée</button>`)}
+        <div class="grid grid-cols-3 gap-2">${target('kg', 'Objectif (kg)', '—')}${target('kcal', 'Kcal / jour', '—')}${target('prot', 'Protéines (g)', '—')}</div>
+        ${w ? `<div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1"><span class="text-2xl font-extrabold tabular-nums">${nf1.format(w.avg)} kg</span><span class="text-xs muted">${[w.list.length > 1 ? `${signed(w.avg - w.start)} kg depuis le début` : 'Point de départ', w.perWeek != null ? `${signed(w.perWeek)} kg par semaine` : '', w.goal ? (w.left > 0 ? `encore ${nf1.format(w.left)} kg` : 'objectif atteint, bravo !') : ''].filter(Boolean).join(' · ')}</span></div>
+        ${w.goal ? `<div class="mt-2 flex">${bar(w.ratio, 'bg-emerald-500')}</div>` : ''}
+        ${ADVICE[w.advice] ? `<p class="mt-3 flex items-start gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm">${ic(ADVICE[w.advice][0], 'mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400')}${ADVICE[w.advice][1]}</p>` : ''}
+        ${w.list.length > 1 ? '<div class="mt-4 h-40"><canvas id="ch-poids" role="img" aria-label="Courbe du poids"></canvas></div>' : ''}` : ''}
+        ${rows.length ? `<div class="mt-4 text-center text-[11px] font-semibold muted ${cols}"><span class="text-left">Pesée du</span><span>Poids</span><span>Taille</span></div>` : ''}
+        <div class="mt-1.5 space-y-1.5">${rows.slice(0, 4).map(row).join('') || '<p class="text-sm muted">Aucune pesée pour l’instant.</p>'}</div>
+        ${rows.length > 4 ? `<details class="mt-3" ${keep('poids-old')}><summary class="flex cursor-pointer select-none items-center gap-2 text-xs font-semibold muted">${ic('history', 'h-3.5 w-3.5')}Pesées précédentes (${rows.length - 4})${ic('chevron-down', 'chev h-3.5 w-3.5 transition')}</summary><div class="mt-2 space-y-1.5">${rows.slice(4).map(row).join('')}</div></details>` : ''}
+      </section>`;
+  }
+  function mountWeight() {
+    const c = document.getElementById('ch-poids'), w = c && weightStats(); if (!w) return;
+    const ps = w.list.slice(-60), line = (label, data, more) => ({ label, data, pointRadius: 0, ...more });
+    charts.push(new Chart(c, {
+      type: 'line',
+      data: { labels: ps.map(p => dfDay.format(parse(p.d))), datasets: [
+        line('Poids', ps.map(p => num(p.kg)), { borderColor: '#10b981', backgroundColor: hexA('#10b981', 0.12), fill: true, tension: 0.3, pointRadius: 3 }),
+        ...(w.goal ? [line('Objectif', ps.map(() => w.goal), { borderColor: '#94a3b8', borderDash: [5, 5], borderWidth: 1.5 })] : []),
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 6 } }, y: { border: { display: false }, ticks: { maxTicksLimit: 5 } } },
+        plugins: { legend: { display: false }, tooltip: { ...tooltipStyle(), callbacks: { label: i => ` ${i.dataset.label} : ${nf1.format(i.raw)} kg` } } } },
+    }));
+  }
+  /* Fiches du coach : les notes du carnet dont le titre commence par « Coach » */
+  function sheetsPanel() {
+    const sheets = state.life.notes.filter(n => /^coach\b/.test(norm(n.title)));
+    if (!sheets.length) return '';
+    return `<section class="card min-w-0 p-5">${panelHead('clipboard-list', 'sky', 'Fiches du coach', 'Séances, recettes et organisation', linkBtn('data-action="nav" data-view="carnet"', 'Modifier'))}
+        <div class="space-y-2">${sheets.map(n => `<details class="rounded-xl border border-slate-200/70 px-3 py-2.5 dark:border-white/[0.06]" ${keep('fiche-' + n.id)}><summary class="flex cursor-pointer select-none items-center gap-2 text-sm font-semibold">${ic('file-text', 'h-4 w-4 shrink-0 text-sky-500')}<span class="min-w-0 flex-1 truncate">${esc(cap(n.title.replace(/^coach\s*:?\s*/i, '')) || 'Coach')}</span>${ic('chevron-down', 'chev h-4 w-4 shrink-0 transition')}</summary><div class="mt-2 whitespace-pre-line break-words text-sm leading-relaxed">${esc(n.body)}</div></details>`).join('')}</div>
+      </section>`;
+  }
   function viewForme() {
     const l = state.life, sp = l.sport, ti = todayIdx(), st = sportStats();
     const target = st.goal || st.planned;
     const short = d => `<span class="sm:hidden">${d.slice(0, 3)}.</span><span class="hidden sm:inline">${d}</span>`;
     const dayRow = (d, i) => `<div class="grid grid-cols-[2.75rem_1fr_4.5rem_1.25rem] items-center gap-1.5 rounded-xl px-2 py-1 sm:grid-cols-[6rem_1fr_5rem_1.25rem] ${i === ti ? 'bg-indigo-500/[0.07] ring-1 ring-inset ring-indigo-500/25' : ''}">
         <span class="text-sm font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : ''}">${short(DAYS[i])}</span>
-        ${inp(`sport.days.${i}.a`, d.a, `placeholder="Repos" data-life-r aria-label="Séance du ${DAYS[i].toLowerCase()}"`, `bare ${d.done ? 'line-through opacity-60' : ''}`)}
+        ${txt(`sport.days.${i}.a`, d.a, `placeholder="Repos" data-life-r aria-label="Séance du ${DAYS[i].toLowerCase()}"`, `bare ${d.done ? 'line-through opacity-60' : ''}`)}
         <div class="relative">${inp(`sport.days.${i}.min`, d.min, `type="number" min="0" max="600" step="5" inputmode="numeric" placeholder="—" data-life-r aria-label="Durée du ${DAYS[i].toLowerCase()} en minutes"`, 'bare pr-8 text-right tabular-nums')}<span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] muted">min</span></div>
         ${d.a.trim() ? check(`sport.days.${i}.done`, d.done, 'Séance faite') : '<span></span>'}
       </div>`;
     const mealRow = (m, i) => `<div class="grid grid-cols-[2.75rem_1fr_1fr] items-center gap-1.5 rounded-xl px-2 py-0.5 sm:grid-cols-[6rem_1fr_1fr] ${i === ti ? 'bg-indigo-500/[0.07] ring-1 ring-inset ring-indigo-500/25' : ''}">
         <span class="text-sm font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : ''}">${short(DAYS[i])}</span>
-        ${inp(`meals.${i}.midi`, m.midi, `placeholder="Midi" aria-label="Midi, ${DAYS[i].toLowerCase()}"`, 'bare')}
-        ${inp(`meals.${i}.soir`, m.soir, `placeholder="Soir" aria-label="Soir, ${DAYS[i].toLowerCase()}"`, 'bare')}
+        ${txt(`meals.${i}.midi`, m.midi, `placeholder="Midi" aria-label="Midi, ${DAYS[i].toLowerCase()}"`)}
+        ${txt(`meals.${i}.soir`, m.soir, `placeholder="Soir" aria-label="Soir, ${DAYS[i].toLowerCase()}"`)}
       </div>`;
     const log = sp.log.slice(-8).reverse(), dishes = weekDishes();
     const doneShop = l.shopping.filter(i => i.done).length;
@@ -4170,6 +4232,7 @@ const LIFE = (() => {
           <p class="mt-2 text-xs muted">Gardés d’une semaine sur l’autre : un plat qui revient garde ses ingrédients.</p></details>` : ''}
       </section>
     </div>
+    <div class="mb-6 grid gap-6 xl:grid-cols-2">${sheetsPanel()}${weightPanel()}</div>
     <div class="grid gap-6 lg:grid-cols-3">
       <section id="courses" class="card scroll-mt-20 p-5">${panelHead('shopping-cart', 'violet', 'Liste de courses', 'Coche au fur et à mesure', doneShop ? `<button type="button" class="btn btn-ghost shrink-0 px-2.5 py-1.5 text-xs" data-life-clear="shopping">${ic('list-x', 'h-3.5 w-3.5')}Retirer les cochés</button>` : '')}
         ${checklist('shopping', l.shopping, { ph: 'Ajouter un article…', doneLabel: 'Dans le panier' })}</section>
@@ -4417,9 +4480,10 @@ const LIFE = (() => {
     projects: k => { const tp = PROJECT_TPL.find(x => x[0] === k) || PROJECT_TPL[PROJECT_TPL.length - 1]; return { id: uid(), type: tp[0], title: '', date: '', notes: '', steps: tp[2].map(step) }; },
     salons: () => ({ id: uid(), name: '', date: '', end: '', place: '', status: 'repere', notes: '', steps: T_SALON.map(step) }),
     notes: k => ({ id: uid(), title: k, body: '', kind: GIFT_TPL.includes(k) ? 'gift' : '', who: GIFT_TPL.includes(k) ? [{ id: uid(), name: '', items: [] }] : [] }),
+    poids: () => ({ id: uid(), d: fmt(today()), kg: '', cm: '' }),
   };
-  const FOCUS = { people: 'name', outings: 't', projects: 'title', salons: 'name', notes: 'title' };
-  const DEL_LABEL = { people: 'Proche retiré', outings: 'Sortie supprimée', projects: 'Projet supprimé', salons: 'Salon supprimé', notes: 'Note supprimée', who: 'Personne retirée', items: 'Idée retirée', steps: 'Étape supprimée', shopping: 'Article retiré' };
+  const FOCUS = { people: 'name', outings: 't', projects: 'title', salons: 'name', notes: 'title', poids: 'kg' };
+  const DEL_LABEL = { people: 'Proche retiré', outings: 'Sortie supprimée', projects: 'Projet supprimé', salons: 'Salon supprimé', notes: 'Note supprimée', who: 'Personne retirée', items: 'Idée retirée', steps: 'Étape supprimée', shopping: 'Article retiré', poids: 'Pesée supprimée' };
   let saveTimer = null, pending = null, ptrDown = false, inClick = false;
   const later = () => { unsaved = true; clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
   /* Re-rendu : tout de suite après un clic sur nos boutons ; sinon après le clic en cours
@@ -4557,7 +4621,7 @@ const LIFE = (() => {
   }
 
   const VIEWS_ = { loisirs: viewLoisirs, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
-  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus };
+  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight };
 })();
 
 /* ============================================================
