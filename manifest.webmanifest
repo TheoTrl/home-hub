@@ -2,7 +2,7 @@
   "id": "life-home-hub",
   "name": "Life & Home Hub",
   "short_name": "Home Hub",
-  "description": "Tableau de bord des échéances, entretiens et dépenses récurrentes du foyer.",
+  "description": "Tableau de bord des échéances, entretiens et contrats du foyer.",
   "start_url": "life-home-hub.html",
   "scope": "./",
   "display": "standalone",
