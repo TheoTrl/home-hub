@@ -2,7 +2,11 @@
 <html lang="fr" class="dark">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+<!-- La page ne peut envoyer de données qu'à elle-même et à GitHub (synchronisation) : même un contenu piégé ne pourrait pas faire sortir la clé -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<meta name="referrer" content="no-referrer" />
+<style>html { background: #f4f5fb; } html.dark { background: #0b0d17; }</style>
 <title>Life & Home Hub</title>
 <meta name="description" content="Tableau de bord des échéances, entretiens et dépenses récurrentes du foyer." />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%236366f1'/><stop offset='1' stop-color='%238b5cf6'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><path d='M9 15.5 16 10l7 5.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z' fill='white'/></svg>" />
@@ -122,6 +126,10 @@
   @keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
 
   /* Balayage d'une échéance : vers la droite « Fait », vers la gauche « Reporter » */
+  @media (max-width: 1023px) {
+    #modal-root > div { padding-bottom: var(--kb, 0px); }
+    body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus) #tabbar { display: none; } /* place au clavier */
+  }
   .line { field-sizing: content; resize: none; overflow: hidden; display: block; }
   @media (max-width: 639px) {
     .step { flex-wrap: wrap; }
@@ -242,6 +250,8 @@ const sum = a => a.reduce((x, y) => x + (+y || 0), 0);
 const pl = n => (n > 1 ? 's' : '');
 const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const uid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+/* Un identifiant lu dans un fichier ou dans le dépôt finit dans la page : lettres, chiffres, tirets, rien d'autre */
+const cleanId = id => String(id ?? '').replace(/[^\w-]/g, '').slice(0, 80) || uid();
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 
 /* Dates (toujours en heure locale, format AAAA-MM-JJ) */
@@ -453,7 +463,7 @@ function normContract(c) {
   return { notice: Math.max(0, Math.min(36, parseInt(c.notice) || 0)), commitEnd: ISO.test(c.commitEnd || '') ? c.commitEnd : null, ref: t(c.ref, 60), client: t(c.client, 60), phone: t(c.phone, 30), url };
 }
 /* Pièces jointes : seulement la description ; le fichier lui-même est dans le dépôt de données (p = son chemin) */
-const normFiles = a => (Array.isArray(a) ? a : []).filter(f => f && f.id && /^pieces\/[\w-]+\/[\w.-]+$/.test(f.p || '') && !f.p.includes('..')).map(f => ({ id: String(f.id), name: String(f.name || 'fichier').slice(0, 120), size: +f.size || 0, d: ISO.test(f.d || '') ? f.d : '', p: f.p })).slice(0, 20);
+const normFiles = a => (Array.isArray(a) ? a : []).filter(f => f && f.id && /^pieces\/[\w-]+\/[\w.-]+$/.test(f.p || '') && !f.p.includes('..')).map(f => ({ id: cleanId(f.id), name: String(f.name || 'fichier').slice(0, 120), size: +f.size || 0, d: ISO.test(f.d || '') ? f.d : '', p: f.p })).slice(0, 20);
 function normalize(r) {
   if (!r || typeof r !== 'object' || !String(r.title || '').trim()) return null;
   const cat = CATS[r.cat] ? r.cat : 'logement';
@@ -461,7 +471,7 @@ function normalize(r) {
   if (!['day', 'week', 'month', 'year', 'once'].includes(unit)) unit = 'year';
   const n = unit === 'once' ? 0 : Math.max(1, Math.min(99, parseInt(r.freq && r.freq.n) || 1));
   return {
-    id: String(r.id || uid()),
+    id: cleanId(r.id),
     title: String(r.title).trim().slice(0, 120),
     cat,
     freq: { n, unit },
@@ -853,9 +863,17 @@ function normalizeOdo(o) {
   if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (k && v && +v.km > 0) r[String(k).slice(0, 60)] = { km: Math.round(+v.km), date: ISO.test(v.date || '') ? v.date : fmt(today()), ...(+v.perYear > 0 ? { perYear: Math.round(+v.perYear) } : {}) };
   return r;
 }
+function normSettings(x) {
+  const s = { ...DEFAULT_SETTINGS, ...(x && typeof x === 'object' ? x : {}) }, days = (v, min, max, d) => Math.min(max, Math.max(min, Math.round(+v) || d));
+  s.urgentDays = days(s.urgentDays, 1, 364, DEFAULT_SETTINGS.urgentDays);
+  s.soonDays = Math.max(s.urgentDays + 1, days(s.soonDays, 2, 365, DEFAULT_SETTINGS.soonDays));
+  if (s.theme !== 'light') s.theme = 'dark';
+  if (s.listMode !== 'table') s.listMode = 'cards';
+  return s;
+}
 function parseState(s) {
   if (!s || !Array.isArray(s.items)) return null;
-  return { items: s.items.map(normalize).filter(Boolean), settings: { ...DEFAULT_SETTINGS, ...(s.settings || {}) }, finance: FIN.normalizeFin(s.finance), life: LIFE.normalizeLife(s.life), odo: normalizeOdo(s.odo), savedAt: s.savedAt || null };
+  return { items: s.items.map(normalize).filter(Boolean), settings: normSettings(s.settings), finance: FIN.normalizeFin(s.finance), life: LIFE.normalizeLife(s.life), odo: normalizeOdo(s.odo), savedAt: s.savedAt || null };
 }
 function load() {
   try {
@@ -1087,7 +1105,8 @@ function merge3(base, mine, theirs, mineWins = true, clash = { n: 0 }) {
     const b = Array.isArray(base) ? base : [], all = [...b, ...mine, ...theirs], by = k => all.every(x => isObj(x) && x[k]);
     if (by('id')) return mergeLists(b, mine, theirs, x => x.id, mineWins, clash);
     if (by('m')) return mergeLists(b, mine, theirs, x => x.m, mineWins, clash).sort((x, y) => String(x.m).localeCompare(String(y.m))); // un relevé par mois
-    const key = ['date', 'd', 'w'].find(by);
+    if (by('w')) return mergeLists(b, mine, theirs, x => x.w, mineWins, clash).sort((x, y) => String(x.w).localeCompare(String(y.w))); // bilan sportif de la semaine
+    const key = ['date', 'd'].find(by);
     if (!key && mine.length === theirs.length && mine.length === b.length) return mine.map((x, i) => merge3(b[i], x, theirs[i], mineWins, clash)); // jours de la semaine
     const out = mergeLists(b, mine, theirs, canon, mineWins, clash);
     if (!key) return out;
@@ -1179,13 +1198,17 @@ const SYNC = (() => {
   }
   /* Versions gardées par le dépôt : la dernière de chaque jour, et les 5 dernières d'aujourd'hui */
   async function versions() {
-    const r = await api(`/repos/${cfg.repo}/commits?path=${FILE}&per_page=100`);
-    if (!r.ok) throw fail(`GitHub a répondu une erreur (${r.status}).`);
     const n = {}, td = fmt(today()), out = [];
-    for (const c of await r.json()) {
-      const at = Date.parse(c.commit.committer.date), day = fmt(new Date(at));
-      n[day] = (n[day] || 0) + 1;
-      if (n[day] <= (day === td ? 5 : 1)) out.push({ name: c.sha, day, at, who: String(c.commit.message).replace(/^Hub : /, '').slice(0, 40), file: { text: async () => (await readRaw(FILE, c.sha)).text() } });
+    for (let page = 1; page <= 6 && Object.keys(n).length < 30; page++) {
+      const r = await api(`/repos/${cfg.repo}/commits?path=${FILE}&per_page=100&page=${page}`);
+      if (!r.ok) throw fail(`GitHub a répondu une erreur (${r.status}).`);
+      const list = await r.json();
+      for (const c of list) {
+        const at = Date.parse(c.commit.committer.date), day = fmt(new Date(at));
+        n[day] = (n[day] || 0) + 1;
+        if (n[day] <= (day === td ? 5 : 1)) out.push({ name: c.sha, day, at, who: String(c.commit.message).replace(/^Hub : /, '').slice(0, 40), file: { text: async () => (await readRaw(FILE, c.sha)).text() } });
+      }
+      if (list.length < 100) break;
     }
     return out;
   }
@@ -1320,7 +1343,7 @@ const SYNC = (() => {
   }
   function block() {
     const b = (action, icon, label, cls = 'btn-soft') => `<button type="button" class="btn ${cls} px-3 py-1.5 text-xs" data-action="${action}"><i data-lucide="${icon}" class="h-3.5 w-3.5"></i>${label}</button>`;
-    const bad = cfg && cfg.stopped;
+    const bad = renew();
     const form = `<ol class="mt-4 space-y-3 text-sm">
         <li class="flex gap-3"><span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-xs font-bold text-indigo-600 dark:text-indigo-300">1</span><span><a class="font-semibold text-indigo-600 underline dark:text-indigo-300" href="https://github.com/settings/personal-access-tokens/new?name=Home+Hub+${encodeURIComponent(guess())}&description=Synchronisation+du+hub&expires_in=366&contents=write" target="_blank" rel="noopener noreferrer">Ouvre la page des clés GitHub</a> (déjà préremplie).</span></li>
         <li class="flex gap-3"><span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-xs font-bold text-indigo-600 dark:text-indigo-300">2</span><span>Dans « Repository access », choisis <b>Only select repositories</b> puis <b>${REPO}</b>. Tout en bas : <b>Generate token</b>, puis copie la clé.</span></li>
@@ -1329,10 +1352,19 @@ const SYNC = (() => {
     if (!cfg) return `<p class="text-sm muted">Retrouve le même hub sur ton téléphone et ton PC. Les données passent par ton dépôt GitHub privé ; une clé par appareil, à coller une seule fois.</p>${error ? `<p class="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">${esc(error)}</p>` : ''}${form}`;
     const V = { ok: ['cloud', 'text-emerald-600 dark:text-emerald-400', 'Synchronisation active'], sync: ['refresh-cw', 'text-indigo-500', 'Synchronisation en cours…'], idle: ['cloud', 'muted', 'Synchronisation active'], offline: ['cloud-off', 'text-amber-600 dark:text-amber-300', 'Hors ligne'], error: ['cloud-alert', 'text-red-600 dark:text-red-400', 'Synchronisation impossible'] }[status] || ['cloud', 'muted', 'Synchronisation'];
     const sub = status === 'error' ? esc(error) : status === 'offline' ? 'Tu peux continuer : les changements partiront au retour d’internet.' : `Dernier passage : ${when()} · cet appareil : ${esc(cfg.name || '')}${cfg.since ? ` · clé à renouveler vers le ${fmtDate(fmt(new Date(cfg.since + 355 * 864e5)))}` : ''}`;
-    return `<div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 p-4 sm:flex-row sm:items-center dark:border-white/[0.07]"><i data-lucide="${V[0]}" class="h-5 w-5 shrink-0 ${V[1]}"></i><div class="min-w-0 flex-1"><p class="text-sm font-semibold">${V[2]}</p><p class="mt-0.5 text-xs muted">${sub}</p></div><div class="flex shrink-0 flex-wrap gap-2">${bad ? '' : b('sync-now', 'refresh-cw', 'Synchroniser') + b('sync-versions', 'history', 'Versions précédentes')}${b('sync-off', 'unlink', 'Déconnecter')}</div></div>${bad ? form : ''}`;
+    return `<div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 p-4 sm:flex-row sm:items-center dark:border-white/[0.07]"><i data-lucide="${V[0]}" class="h-5 w-5 shrink-0 ${V[1]}"></i><div class="min-w-0 flex-1"><p class="text-sm font-semibold">${V[2]}</p><p class="mt-0.5 text-xs muted">${sub}</p></div><div class="flex shrink-0 flex-wrap gap-2">${cfg.stopped ? '' : b('sync-now', 'refresh-cw', 'Synchroniser') + b('sync-versions', 'history', 'Versions précédentes')}${b('sync-off', 'unlink', 'Déconnecter')}</div></div>${bad ? form : ''}`;
   }
+  /* À l'accueil : synchronisation arrêtée, ou clé bientôt périmée (GitHub la limite à un an) */
+  function banner() {
+    const left = cfg && cfg.since ? Math.ceil((cfg.since + 366 * 864e5 - Date.now()) / 864e5) : 999, bad = cfg && cfg.stopped;
+    if (!bad && left > 21) return '';
+    const sub = bad ? esc(error || 'Les changements faits ici ne partent plus vers tes autres appareils.') : 'Crée une nouvelle clé GitHub et colle-la ici : rien ne sera perdu.';
+    return `<section class="card mb-6 flex flex-col gap-4 ${bad ? 'border-red-500/30 bg-red-500/[0.06]' : 'border-amber-500/30 bg-amber-500/[0.06]'} p-5 sm:flex-row sm:items-center"><span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${TONES[bad ? 'red' : 'amber']}"><i data-lucide="${bad ? 'cloud-alert' : 'key-round'}" class="h-5 w-5"></i></span><div class="min-w-0 flex-1"><h2 class="font-bold">${bad ? 'Synchronisation arrêtée' : `Ta clé de synchronisation expire ${left > 0 ? `dans ${left} jour${pl(left)}` : 'aujourd’hui'}`}</h2><p class="text-sm muted">${sub}</p></div><button type="button" class="btn btn-primary shrink-0" data-action="nav" data-view="settings">${bad ? 'Réparer' : 'Renouveler'}</button></section>`;
+  }
+  /* Nouvelle clé sur un appareil déjà connecté */
+  const renew = () => cfg && (cfg.stopped || (cfg.since && Date.now() > cfg.since + 345 * 864e5));
   document.addEventListener('submit', e => { if (e.target && e.target.id === 'sync-form') { e.preventDefault(); connect(fEl('sync-key').value); } });
-  return { init, run, changed, flush, connect, disconnect, now, block, readFile, writeFile, removeFile, readRaw, writeBytes, versions, on: () => !!cfg, info: () => cfg || {}, status: () => status, error: () => error, doc };
+  return { init, run, changed, flush, connect, disconnect, now, block, banner, readFile, writeFile, removeFile, readRaw, writeBytes, versions, on: () => !!cfg, info: () => cfg || {}, status: () => status, error: () => error, doc };
 })();
 
 /* ============================================================
@@ -1852,6 +1884,7 @@ function backupBanner() {
     <div class="min-w-0 flex-1"><h2 class="font-bold">Sauvegarde automatique en pause</h2><p class="text-sm muted">Le hub n’a pas pu écrire dans ta sauvegarde${AUTOFILE.info().name ? ` « ${esc(AUTOFILE.info().name)} »` : ''}. Un clic suffit pour lui redonner l’accès.</p></div>
     <div class="flex shrink-0 gap-2"><button type="button" class="btn btn-primary" data-action="autofile-resume"><i data-lucide="play" class="h-4 w-4"></i>Reprendre</button></div></section>`;
   if (af === 'on' || SYNC.on()) return '';
+  if (SYNC.on()) return SYNC.banner(); // tout est déjà gardé dans le dépôt, avec ses versions précédentes
   const s = state.settings, now = Date.now(), ref = s.lastExport || s.since;
   const age = ref ? Math.floor((now - ref) / DAY) : 0;
   if (age < EXPORT_EVERY || now - (s.exportSnooze || 0) < EXPORT_SNOOZE * DAY) return '';
@@ -2444,7 +2477,14 @@ function renderTabbar() {
     <button type="button" class="tab ${other ? 'on' : ''}" data-action="open-nav" aria-label="Ouvrir le menu"><i data-lucide="layout-grid" class="h-[22px] w-[22px]"></i><span>Menu</span></button>
   </div>`;
 }
-function renderAll() { renderSidebar(); renderHeader(); renderTabbar(); renderView(); }
+function renderAll() { renderSidebar(); renderHeader(); renderTabbar(); renderView(); appBadge(); }
+/* Nombre d'urgences sur l'icône de l'application installée */
+let badgeN = -1;
+function appBadge() {
+  if (!('setAppBadge' in navigator)) return;
+  const n = navBadge('overview'); if (n === badgeN) return; badgeN = n;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+}
 
 /* Glisser-déposer des onglets de la barre latérale (souris et tactile), à l'intérieur de leur section */
 (function navDrag() {
@@ -2494,6 +2534,7 @@ function route() {
   // raccourcis de l'icône (appui long sur le téléphone)
   if (v === 'courses') { v = 'forme'; ui.jump = 'courses'; history.replaceState(null, '', '#/forme'); }
   if (v === 'ajouter') { v = 'semaine'; history.replaceState(null, '', '#/semaine'); setTimeout(openQuick, 60); }
+  if (v === 'partage') { v = 'semaine'; history.replaceState(null, '', '#/semaine'); setTimeout(takeShared, 60); }
   const prev = ui.view;
   ui.view = VIEWS[v] ? v : 'semaine';
   ui.animate = prev !== ui.view || !ui.booted;
@@ -2636,14 +2677,58 @@ function openForm(item = null, presetCat = null, preset = {}) {
   icons();
   if ((isEdit || it.cat) && window.matchMedia('(pointer: fine)').matches) setTimeout(() => fEl('f-title') && fEl('f-title').focus({ preventScroll: true }), 60);
 }
+/* « Dentiste mardi 14h30 » → titre, date et heure. date vide si aucune n'est reconnue. */
+const DAYS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const MONTHS_FR = ['jan', 'fev', 'mar', 'avr', 'mai', 'juin', 'juil', 'aou', 'sep', 'oct', 'nov', 'dec'];
+function parseQuick(text) {
+  const T = today(), NUM = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, six: 6 };
+  let t = ' ' + String(text).replace(/’/g, "'").replace(/\s+/g, ' ').trim() + ' ', date = null, time = '';
+  // chaque motif commence par une espace et s'arrête avant la suivante ; f renvoie false quand ce n'en est pas un
+  const take = (re, f) => { t = t.replace(re, (...m) => (f(...m.slice(1)) === false ? m[0] : '')); };
+  const day = (y, m, d) => { const x = new Date(y, m, d); return x.getMonth() === m && x.getDate() === d ? x : null; };
+  const set = x => { if (!x) return false; date = x; };
+  const coming = (m, d, y) => { if (y) return day(y < 100 ? 2000 + y : y, m, d); const x = day(T.getFullYear(), m, d); return x && x < T ? day(T.getFullYear() + 1, m, d) : x; };
+  take(/ (?:à |a |vers )?(\d{1,2}) ?(?:h|:) ?([0-5]\d)?(?= )/i, (h, m) => { if (+h > 23) return false; time = `${h.padStart(2, '0')}:${m || '00'}`; });
+  if (!time) take(/ (?:à |a )?midi(?= )/i, () => { time = '12:00'; });
+  take(/ (après-demain|apres-demain|demain|aujourd'hui|ce soir)(?= )/i, w => set(addDays(T, /^apr/i.test(w) ? 2 : /^dem/i.test(w) ? 1 : 0)));
+  if (!date) take(/ dans (\d{1,2}|un|une|deux|trois|quatre|six) (jours?|semaines?|mois|ans?)(?= )/i, (n, u) => set(addPeriod(T, NUM[n.toLowerCase()] || +n, /^j/i.test(u) ? 'day' : /^s/i.test(u) ? 'week' : /^m/i.test(u) ? 'month' : 'year')));
+  if (!date) take(/ (?:le )?(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?= )/i, (d, m, y) => set(coming(+m - 1, +d, +y || 0)));
+  if (!date) take(/ (?:le )?(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) )?(\d{1,2})(?:er)? (janvier|janv\.?|février|fevrier|févr?\.?|mars|avril|avr\.?|mai|juin|juillet|juil\.?|août|aout|septembre|sept\.?|octobre|oct\.?|novembre|nov\.?|décembre|decembre|déc\.?)(?: (\d{4}))?(?= )/i, (d, m, y) => { const k = norm(m); return set(coming(MONTHS_FR.findIndex(x => k.startsWith(x)), +d, +y || 0)); });
+  if (!date) take(/ (?:le |ce )?(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)(?: prochain)?(?: (\d{1,2}))?(?= )/i, (w, d) => {
+    const n = (DAYS_FR.indexOf(w.toLowerCase()) - T.getDay() + 7) % 7 || 7;
+    if (!d) return set(addDays(T, n));
+    const x = day(T.getFullYear(), T.getMonth(), +d); return set(x && x >= T ? x : day(T.getFullYear(), T.getMonth() + 1, +d));
+  });
+  if (!date) take(/ le (\d{1,2})(?:er)?(?= )/i, d => { const x = day(T.getFullYear(), T.getMonth(), +d); return set(x && x >= T ? x : day(T.getFullYear(), T.getMonth() + 1, +d)); });
+  if (!date && time) date = T; // une heure seule : aujourd'hui
+  const title = t.trim().replace(/(?: (?:le|à|a|vers|pour|ce))+$/i, '').replace(/[\s,;:-]+$/, '').trim();
+  return { title: cap(title), date: date ? fmt(date) : '', time };
+}
+const guessCat = t => { const k = norm(t); return /dentiste|medecin|docteur|\bdr\b|kine|ophtalmo|vaccin|dermato|osteo|psy|hopital|clinique|sang|ordonnance|radio|irm|sage-femme|gyneco/.test(k) ? 'sante' : /voiture|garage|controle technique|vidange|pneu|\bmoto\b|carrosserie/.test(k) ? 'vehicule' : /plombier|chaudiere|ramonage|electricien|livraison|travaux|menage|serrurier/.test(k) ? 'logement' : 'admin'; };
+/* Rendez-vous noté en une ligne ; sans date reconnue, on ouvre la fiche complète */
+function quickRdv(text) {
+  const r = parseQuick(text), cat = guessCat(text);
+  if (!r.title || !r.date) { openForm(null, cat); fEl('f-title').value = r.title || text; if (r.time) fEl('f-time').value = r.time; setOnce(); return false; }
+  const it = normalize({ title: r.title, cat: CATS[cat] ? cat : 'admin', freq: { n: 0, unit: 'once' }, nextDate: r.date, time: r.time, createdAt: Date.now() });
+  state.items.push(it); save(); renderAll();
+  toast('Rendez-vous noté', `${it.title} · ${fmtWhen(it)}`, () => { state.items = state.items.filter(x => x.id !== it.id); save(); renderAll(); });
+  return true;
+}
+function setOnce() { const b = $('#f-freqs [data-unit="once"]'); if (b) b.click(); }
+function quickHint() {
+  const h = fEl('quick-hint'); if (!h) return;
+  const r = quickTo === 'rdv' ? parseQuick(fEl('quick-text').value) : null;
+  h.textContent = !r ? '' : !r.title ? 'Écris comme tu parles : « Dentiste mardi 14h30 ».' : r.date ? `${cap(dfLong.format(parse(r.date)))}${r.time ? ` à ${hourText(r.time)}` : ''}` : 'Ajoute un jour, ou valide pour choisir la date.';
+}
 /* Feuille « Ajouter » du téléphone : une échéance, ou une ligne notée aussitôt dans une liste */
 const QUICK = {
+  rdv: ['Rendez-vous', 'calendar-clock', 'Dentiste mardi 14h30', null],
   shopping: ['Courses', 'shopping-cart', 'Lait, pain, piles…', t => state.life.shopping.push({ id: uid(), t, d: '', done: false })],
   ideas: ['Idée de sortie', 'lightbulb', 'Musée, randonnée, restaurant…', t => state.life.ideas.push({ id: uid(), t, d: '', done: false })],
   mkTodo: ['Minitaku', 'store', 'Chose à faire pour Minitaku…', t => state.life.mkTodo.push({ id: uid(), t, d: '', done: false })],
   notes: ['Note', 'notebook-pen', 'Titre de la note…', t => state.life.notes.unshift({ id: uid(), title: t.slice(0, 120), body: '', kind: '', who: [] })],
 };
-let quickTo = 'shopping';
+let quickTo = 'rdv';
 function openQuick() {
   setMobileNav(false);
   formCtx = { quick: true };
@@ -2655,6 +2740,7 @@ function openQuick() {
         <button type="button" class="flex w-full items-center gap-3 rounded-2xl bg-indigo-600 p-4 text-left text-white shadow-lg shadow-indigo-600/25 transition active:scale-[.98]" data-action="quick-item"><i data-lucide="calendar-plus" class="h-6 w-6 shrink-0"></i><span><span class="block font-semibold">Nouvelle échéance</span><span class="block text-xs opacity-80">Entretien, contrat, papier, rendez-vous…</span></span></button>
         <form id="quick-form" novalidate class="space-y-3 rounded-2xl border border-slate-200/80 p-3 dark:border-white/[0.08]">
           <div class="flex flex-wrap gap-2" role="group" aria-label="Où noter">${Object.entries(QUICK).map(([k, q]) => `<button type="button" class="fchip" data-action="quick-dest" data-value="${k}"><i data-lucide="${q[1]}" class="h-3.5 w-3.5"></i>${q[0]}</button>`).join('')}</div>
+          <p id="quick-hint" class="text-xs font-medium text-indigo-600 empty:hidden dark:text-indigo-300" aria-live="polite"></p>
           <div class="flex gap-2"><input id="quick-text" class="input min-w-0 flex-1" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Texte à noter" /><button type="submit" class="btn btn-primary shrink-0" aria-label="Noter"><i data-lucide="plus" class="h-5 w-5"></i></button></div>
         </form>
       </div>
@@ -2662,16 +2748,27 @@ function openQuick() {
   fEl('quick-form').addEventListener('submit', e => {
     e.preventDefault();
     const f = fEl('quick-text'), t = f.value.trim(); if (!t) { f.focus(); return; }
+    if (quickTo === 'rdv') { if (quickRdv(t.slice(0, 300))) { f.value = ''; quickHint(); f.focus(); } return; }
     QUICK[quickTo][3](t.slice(0, 300)); f.value = '';
     save(); renderAll(); f.focus();
     toast(QUICK[quickTo][0], `« ${t.slice(0, 80)} » ajouté.`);
   });
+  fEl('quick-text').addEventListener('input', quickHint);
   quickDest(quickTo); icons();
 }
 function quickDest(k) {
   if (!QUICK[k] || !fEl('quick-text')) return;
   quickTo = k; fEl('quick-text').placeholder = QUICK[k][2];
   $$('[data-action="quick-dest"]').forEach(b => { const on = b.dataset.value === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  quickHint();
+}
+/* Texte ou lien partagé vers le hub : le service worker l'a déposé dans un cache local, il ne passe jamais par internet */
+async function takeShared() {
+  try {
+    const c = await caches.open('lifehomehub-partage'), r = await c.match('partage'); if (!r) return;
+    const t = (await r.text()).trim(); await c.delete('partage'); if (!t) return;
+    openQuick(); quickDest(parseQuick(t).date ? 'rdv' : 'shopping'); fEl('quick-text').value = t.slice(0, 300); quickHint();
+  } catch (e) { console.warn('Partage illisible', e); }
 }
 /* Balayage au doigt d'une échéance : vers la droite « Fait », vers la gauche « Reporter » */
 (function swipe() {
@@ -3959,12 +4056,12 @@ const FIN = (() => {
     f = f && typeof f === 'object' ? f : {};
     const arr = a => (Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : []);
     return {
-      incomes: arr(f.incomes).map(x => ({ id: String(x.id || uid()), label: String(x.label || '').slice(0, 60), amount: x.amount ?? '', period: x.period === 'year' ? 'year' : 'month', who: String(x.who || '').slice(0, 40) })),
-      savings: arr(f.savings).map(x => ({ id: String(x.id || uid()), type: TYPES[x.type] ? x.type : 'autre', label: String(x.label || '').slice(0, 60), balance: x.balance ?? '', monthly: x.monthly ?? '', rate: x.rate ?? '' })),
-      debts: arr(f.debts).map(x => ({ id: String(x.id || uid()), label: String(x.label || '').slice(0, 60), monthly: x.monthly ?? '', remaining: x.remaining ?? '', end: ISO.test(x.end || '') ? x.end : '' })),
+      incomes: arr(f.incomes).map(x => ({ id: cleanId(x.id), label: String(x.label || '').slice(0, 60), amount: x.amount ?? '', period: x.period === 'year' ? 'year' : 'month', who: String(x.who || '').slice(0, 40) })),
+      savings: arr(f.savings).map(x => ({ id: cleanId(x.id), type: TYPES[x.type] ? x.type : 'autre', label: String(x.label || '').slice(0, 60), balance: x.balance ?? '', monthly: x.monthly ?? '', rate: x.rate ?? '' })),
+      debts: arr(f.debts).map(x => ({ id: cleanId(x.id), label: String(x.label || '').slice(0, 60), monthly: x.monthly ?? '', remaining: x.remaining ?? '', end: ISO.test(x.end || '') ? x.end : '' })),
       history: arr(f.history).filter(h => /^\d{4}-\d{2}$/.test(h.m)).map(h => ({ m: h.m, savings: +h.savings || 0, debts: +h.debts || 0 })).slice(-120),
       budgets: Object.fromEntries(Object.entries(isObj(f.budgets) ? f.budgets : {}).filter(([c, v]) => CATS[c] && +v > 0).map(([c, v]) => [c, +v])), // budget annuel visé par catégorie
-      goals: arr(f.goals).map(x => ({ id: String(x.id || uid()), label: String(x.label || '').slice(0, 60), target: x.target ?? '', saved: x.saved ?? '', date: ISO.test(x.date || '') ? x.date : '', project: String(x.project || '').slice(0, 60) })),
+      goals: arr(f.goals).map(x => ({ id: cleanId(x.id), label: String(x.label || '').slice(0, 60), target: x.target ?? '', saved: x.saved ?? '', date: ISO.test(x.date || '') ? x.date : '', project: String(x.project || '').slice(0, 60) })),
     };
   }
 
@@ -4167,7 +4264,7 @@ const LIFE = (() => {
   const S = (v, n = 300) => String(v ?? '').slice(0, n);
   const D = v => (ISO.test(v || '') ? v : '');
   const arr = (a, f) => (Array.isArray(a) ? a.filter(x => x && typeof x === 'object').map(f) : []);
-  const ID = x => S(x.id || uid(), 60);
+  const ID = x => cleanId(x.id);
   const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
   const dfDay = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   const monday = d => addDays(d, -((d.getDay() + 6) % 7));
@@ -4924,7 +5021,7 @@ const state = load();
 const firstRun = !!state.seeded;
 delete state.seeded;
 const ui = { view: null, q: '', hit: null, status: 'all', cat: 'all', sort: 'date', mode: state.settings.listMode === 'table' ? 'table' : 'cards', mobileNav: false, weekOff: 0, budgetYear: 0, animate: true, booted: false, _proj: null, _year: null };
-if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, eventCost, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, spendReport, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, FIN, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, FILES, yearBudget, hourText, fmtWhen, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
+if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, eventCost, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, spendReport, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, FIN, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, FILES, yearBudget, parseQuick, guessCat, hourText, fmtWhen, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
 { const a = rollAuto(), b = LIFE.roll(), c = !state.settings.since; if (c) state.settings.since = Date.now(); if (a || b || c || firstRun) save(); }
 applyTheme();
 if (!location.hash) history.replaceState(null, '', '#/semaine');
@@ -4935,6 +5032,13 @@ SYNC.init(firstRun);
 setTimeout(() => NOTIFY.check(), 3000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') NOTIFY.check(); });
 /* Application installable et hors ligne : le service worker ne fonctionne qu'en http(s) (ex. localhost:8765) */
+/* Clavier du téléphone : les fenêtres du bas remontent au-dessus (iPhone ; Android le fait seul) */
+if (window.visualViewport) {
+  const kb = () => { const h = window.innerHeight - visualViewport.height - visualViewport.offsetTop; document.documentElement.style.setProperty('--kb', h > 80 ? h + 'px' : '0px'); };
+  visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb);
+}
+/* Demande au navigateur de ne jamais effacer les données du hub pour gagner de la place */
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service worker indisponible', e));
 requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('preload')));
 /* Les graphiques mesurent le texte : on les redessine une fois la police chargée */
