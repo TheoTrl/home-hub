@@ -4296,25 +4296,27 @@ const LIFE = (() => {
   }
   /* Récap d'une séance, tiré de la note « Coach : séances » : le paragraphe dont la première ligne ressemble le plus au nom de la séance.
      Si elle se fait en tours, on y joint la ligne du paragraphe « Par tour » qui vaut à cette date. */
+  const BULLET = /^\s*[•\-*]\s*/;
   function sessionOf(title, date) {
     const words = t => norm(t).match(/[a-z]{3,}/g) || [], note = state.life.notes.find(n => /^coach\b.*seance/.test(norm(n.title)));
     const want = words(title), blocks = (note ? note.body : '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => { const [h, ...r] = b.split('\n'); return { h, text: r.join('\n').trim(), w: words(h) }; });
     const day = DAYS[(parse(date).getDay() + 6) % 7].toLowerCase(), score = b => want.filter(x => b.w.includes(x)).length + (b.w.includes(day) ? 0.5 : 0);
     const best = [...blocks].sort((a, b) => score(b) - score(a))[0];
     if (!best || Math.floor(score(best)) * 2 <= want.length) return null;
-    const all = words(best.h + ' ' + best.text), reps = all.some(x => /^tours?$/.test(x)) && blocks.find(b => b !== best && /^[^a-z]*par tours?\b/.test(norm(b.h)));
-    const out = { text: best.text || best.h, when: '', reps: [] }, line = reps && repsLine(reps.text, date);
+    const all = words(best.h + ' ' + best.text), turn = blocks.find(b => b !== best && /^[^a-z]*par tours?\b/.test(norm(b.h))), lines = turn ? repsLines(turn.text, date) : [], first = lines.find(l => l.from);
+    const out = { text: best.text || best.h, when: '', reps: [], start: first ? first.from : '' }, line = all.some(x => /^tours?$/.test(x)) && repsLine(lines, date);
     if (line) {
+      const names = lines[0].what.split(','), BARE = /^\d+ ?(?:secondes?|sec|s|minutes?|min|mn)\b/i; // « 30 s » tout court : l'exercice est nommé à la même place sur la première ligne
       const others = blocks.filter(b => b !== best).flatMap(b => b.w).filter(x => !all.includes(x)); // « burpees » nommé par une autre séance seulement : pas pour celle-ci
-      out.when = line.when; out.reps = line.what.split(',').map(x => x.trim()).filter(x => x && !words(x).some(y => others.includes(y)));
+      out.when = line.when; out.reps = line.what.split(',').map((x, i) => { x = x.trim(); return x && !x.replace(BARE, '').trim() && names[i] ? x + names[i].trim().replace(BARE, '') : x; }).filter(x => x && !words(x).some(y => others.includes(y)));
     }
     return out;
   }
-  /* « 14 au 27 décembre : … », « Ensuite : … » : la ligne en cours, sinon la première à venir, sinon la dernière */
-  function repsLine(text, date) {
+  /* « 14 au 27 décembre : … », « Ensuite : … » : chaque ligne avec ses dates */
+  function repsLines(text, date) {
     const month = t => MONTHS_FR.findIndex(m => norm(t).startsWith(m)), limit = fmt(addDays(parse(date), 90)), y = parse(date).getFullYear();
     let last = ''; // les lignes se suivent : la première dit l'année, les autres viennent après elle
-    const lines = text.split('\n').map(x => x.replace(/^\s*[•\-*]\s*/, '')).filter(x => x.includes(':')).map(x => {
+    return text.split('\n').map(x => x.replace(BULLET, '')).filter(x => x.includes(':')).map(x => {
       const i = x.indexOf(':'), when = x.slice(0, i).trim(), what = x.slice(i + 1).trim(), m = /(\d{1,2})(?:er)?(?: ([a-z]+))? au (\d{1,2})(?:er)? ([a-z]+)/.exec(norm(when));
       if (!m || month(m[4]) < 0) return { what, when: '' };
       const m2 = month(m[4]), m1 = m[2] ? month(m[2]) : m2;
@@ -4323,11 +4325,158 @@ const LIFE = (() => {
       last = from;
       return { what, when, from, to };
     });
+  }
+  /* La ligne en cours, sinon la première à venir, sinon la dernière */
+  function repsLine(lines, date) {
     const dated = lines.filter(l => l.from), started = dated.filter(l => l.from <= date);
     if (dated.length && dated.every(l => l.to < date)) return lines[lines.length - 1];
     return started[started.length - 1] || lines[0] || null;
   }
-  const sessionHTML = r => `<div class="whitespace-pre-line break-words text-sm leading-relaxed">${esc(r.text)}</div>${r.reps.length ? `<p class="mt-2.5 text-xs font-semibold muted">Par tour${r.when ? `, du ${esc(r.when)}` : ''}</p><ul class="mt-1.5 flex flex-wrap gap-1.5">${r.reps.map(x => `<li class="chip !text-sm">${esc(x)}</li>`).join('')}</ul>` : ''}`;
+  /* ---------- Séance guidée : étapes à cocher, chrono, validation automatique ---------- */
+  /* Durée écrite dans un texte, en secondes : « 45 s », « 1 min 30 », « 15 min de marche » */
+  const secsOf = t => { const m = /(\d{1,4}) ?(?:(?:minutes?|min|mn)\b(?: ?(\d{1,2})\b)?|(?:secondes?|sec|s)\b)/.exec(norm(t)); return !m ? 0 : /^\d+ ?m/.test(m[0]) ? +m[1] * 60 + (+m[2] || 0) : +m[1]; };
+  const durText = n => [Math.floor(n / 60) && `${Math.floor(n / 60)} min`, n % 60 && (n < 60 ? `${n} s` : n % 60)].filter(Boolean).join(' ');
+  const clockText = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+  /* Les étapes d'une séance, groupées par tour (circuit) ou par exercice (séries), un repos entre chaque.
+     « 3 tours », « 3 × 10 », « 45 s de repos » se lisent dans la fiche ; sans repos indiqué : 1 min en circuit, 1 min 30 en séries. */
+  function stepsOf(r, date) {
+    const n = norm(r.text), all = r.text.split('\n').map(x => x.trim()).filter(Boolean), bullets = all.filter(x => BULLET.test(x)).map(x => x.replace(BULLET, ''));
+    const turns = Math.min(20, +(/(\d+) tours?\b/.exec(n) || [])[1] || 0), sets = /(\d+) ?[x×] ?(\d+)/.exec(n), said = secsOf((/[^.,;:\n]* de repos\b|\brepos ?:? ?\d[^.,;\n]*/.exec(n) || [''])[0]);
+    const listed = (/tours?\s*:\s*([^.\n]+)/i.exec(r.text) || [])[1], work = (t, sec = secsOf(t)) => ({ t: cap(t), sec }), pause = sec => ({ t: 'Repos', sec, rest: true });
+    let groups = [], lines = all;
+    if (turns) {
+      const items = r.reps.length ? r.reps : listed ? listed.split(',').map(x => x.trim()).filter(Boolean) : bullets, rest = said || 60;
+      if (items.length) groups = Array.from({ length: turns }, (_, k) => ({ label: `Tour ${k + 1}`, steps: items.flatMap(x => [work(x), pause(rest)]) }));
+      if (items === bullets) lines = all.filter(x => !BULLET.test(x));
+    } else if (bullets.length) {
+      const few = /(\d+) series? seulement les (\d+|deux|trois|quatre) premieres semaines/.exec(n), weeks = few && (+few[2] || { deux: 2, trois: 3, quatre: 4 }[few[2]]);
+      const nb = !sets ? 1 : Math.min(10, few && r.start && date < fmt(addDays(parse(r.start), weeks * 7)) ? +few[1] : +sets[1]), rest = said || (sets ? 90 : 0);
+      groups = bullets.map(b => {
+        const sec = secsOf(b), i = b.indexOf(':'), steps = sec || !sets ? [work(i > 0 && sec ? b.slice(i + 1).trim() : b, sec)] : Array.from({ length: nb }, (_, k) => work(`Série ${k + 1} : ${sets[2]} répétitions`, 0));
+        return { label: sec && i > 0 ? b.slice(0, i).trim() : b, steps: steps.flatMap(x => (rest ? [x, pause(rest)] : [x])) };
+      });
+      if (!sets) groups = [{ label: 'Étapes', steps: groups.flatMap(g => g.steps) }];
+      lines = all.filter(x => !BULLET.test(x));
+    }
+    if (groups.length) groups[groups.length - 1].steps = groups[groups.length - 1].steps.filter((x, i, l) => !x.rest || i < l.length - 1);
+    let i = 0;
+    groups.forEach(g => g.steps.forEach(x => { x.i = i++; }));
+    return { groups, list: groups.flatMap(g => g.steps), intro: lines.join('\n') };
+  }
+  /* Étapes cochées et chrono : propres à l'appareil et à la semaine en cours (seule la séance validée se synchronise) */
+  const SEANCE_KEY = 'lifehomehub.seance.v1';
+  let okSteps = {}, chrono = null, chronoTimer = null, audio = null, screenLock = null; // chrono : { date, i, sec, end (instant de fin, 0 en pause), left }
+  const thisWeek = d => ISO.test(d) && d >= weekKey() && d <= fmt(addDays(monday(today()), 6));
+  function readSteps() {
+    let p = null; try { p = JSON.parse(localStorage.getItem(SEANCE_KEY)); } catch (e) {}
+    okSteps = {}; chrono = null;
+    if (!p || typeof p !== 'object') return;
+    for (const [d, x] of Object.entries(p.ok || {})) if (thisWeek(d) && x && Array.isArray(x.ok)) okSteps[d] = { sig: +x.sig || 0, ok: x.ok.filter(Number.isInteger) };
+    const c = p.chrono;
+    if (c && thisWeek(c.date) && Number.isInteger(c.i) && c.sec > 0) { chrono = { date: c.date, i: c.i, sec: +c.sec, end: +c.end || 0, left: +c.left || 0 }; chronoStart(); }
+  }
+  function saveSteps() {
+    for (const d in okSteps) if (!thisWeek(d)) delete okSteps[d];
+    try { localStorage.setItem(SEANCE_KEY, JSON.stringify({ ok: okSteps, chrono })); } catch (e) {}
+  }
+  /* La séance d'un jour de la semaine, avec ses étapes cochées (elles repartent de zéro si la fiche change) */
+  function sessionFor(date) {
+    const day = thisWeek(date) && state.life.sport.days[dayIdx(date)], r = day && day.a.trim() ? sessionOf(day.a, date) : null;
+    if (!r) return null;
+    const x = stepsOf(r, date), sig = print(x.list.map(e => e.t + e.sec).join('|')), saved = okSteps[date];
+    return { ...x, day, date, r, sig, ok: new Set(saved && saved.sig === sig ? saved.ok.filter(i => i < x.list.length) : []) };
+  }
+  function markStep(date, i, on) {
+    const e = sessionFor(date);
+    if (chrono && chrono.date === date && chrono.i === i) chronoStop();
+    if (!e || !e.list[i]) { saveSteps(); return; }
+    const was = e.ok.size === e.list.length;
+    if (on) e.ok.add(i); else e.ok.delete(i);
+    const full = e.ok.size === e.list.length;
+    okSteps[date] = { sig: e.sig, ok: [...e.ok] };
+    saveSteps();
+    if (full !== e.day.done && (full || was)) { e.day.done = full; refresh(); if (full) toast('Séance validée', `${e.day.a.trim()} : bravo !`); }
+    else redrawSession(date);
+  }
+  function resetSession(date) {
+    const old = okSteps[date], e = sessionFor(date), done = e && e.day.done;
+    if (!e) return;
+    delete okSteps[date]; chronoStop(); saveSteps(); e.day.done = false; refresh();
+    toast('Séance remise à zéro', '', () => { okSteps[date] = old; saveSteps(); e.day.done = done; refresh(); }, 'info');
+  }
+  /* Réaffiche la page sans bouger, puis amène l'étape suivante à l'écran (sauf pendant une saisie) */
+  function redrawSession(date) {
+    const a = document.activeElement;
+    if (ui.view !== 'forme' || (a && fEl('view').contains(a) && a.matches('textarea, input:not([type="checkbox"])'))) return;
+    const y = fEl('main').scrollTop, f = a && a.dataset && a.dataset.etape; renderView(); fEl('main').scrollTop = y;
+    const back = f && document.querySelector(`[data-etape="${CSS.escape(f)}"]`); if (back) back.focus({ preventScroll: true });
+    const next = document.querySelector(`[data-suite="${date}"]`), box = next && next.getBoundingClientRect();
+    if (box && box.height && (box.top < 90 || box.bottom > innerHeight - 130)) next.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  const chronoLeft = () => (chrono.end ? Math.max(0, Math.ceil((chrono.end - Date.now()) / 1000)) : chrono.left);
+  function chronoStart() { clearInterval(chronoTimer); if (chrono && chrono.end) chronoTimer = setInterval(chronoTick, 250); }
+  function chronoStop() { chrono = null; clearInterval(chronoTimer); keepAwake(false); }
+  /* Lance le chrono d'une étape, le met en pause ou le reprend */
+  function chronoPlay(date, i) {
+    const e = sessionFor(date), x = e && e.list[i]; if (!x || !x.sec) return;
+    if (chrono && chrono.date === date && chrono.i === i) { const left = chronoLeft(); chrono = { ...chrono, left, end: chrono.end ? 0 : Date.now() + left * 1000 }; }
+    else chrono = { date, i, sec: x.sec, left: x.sec, end: Date.now() + x.sec * 1000 };
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (err) {} // le son doit être autorisé par un clic
+    keepAwake(!!chrono.end); chronoStart(); saveSteps(); redrawSession(date);
+  }
+  function chronoTick() {
+    if (!chrono || !chrono.end) return;
+    const left = chronoLeft(), { date, i, sec, end } = chrono;
+    if (left > 0) {
+      document.querySelectorAll('[data-chrono]').forEach(n => { n.textContent = clockText(left); });
+      document.querySelectorAll('[data-chrono-bar]').forEach(n => { n.style.width = `${100 - left / sec * 100}%`; });
+      return;
+    }
+    if (Date.now() - end < 60000) ring();
+    markStep(date, i, true);
+  }
+  function ring() {
+    try { if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 400]); } catch (e) {}
+    try {
+      [880, 880, 1175].forEach((hz, k) => {
+        const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + k * 0.25;
+        o.frequency.value = hz; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+        o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + 0.22);
+      });
+    } catch (e) {}
+  }
+  /* Garde l'écran du téléphone allumé pendant le chrono */
+  async function keepAwake(on) {
+    try {
+      if (!on) { const l = screenLock; screenLock = null; if (l) await l.release(); return; }
+      if (screenLock && !screenLock.released) return;
+      screenLock = await navigator.wakeLock.request('screen');
+      if (!chrono || !chrono.end) keepAwake(false); // arrêté entre-temps
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && chrono && chrono.end) { chronoTick(); if (chrono) keepAwake(true); } });
+  function stepRow(e, x, next) {
+    const id = `${e.date}:${x.i}`, done = e.ok.has(x.i), live = !done && chrono && chrono.date === e.date && chrono.i === x.i, going = live && chrono.end, left = live ? chronoLeft() : 0;
+    const label = x.rest ? `Repos <span class="tabular-nums">${durText(x.sec)}</span>` : esc(x.t);
+    return `<li class="relative flex min-h-[44px] items-center gap-2 rounded-xl pl-3 ${next || live ? 'bg-indigo-500/10' : ''}" ${next ? `data-suite="${e.date}"` : ''}>
+        ${x.rest ? ic('timer', `h-4 w-4 shrink-0 ${done ? 'opacity-50' : 'text-sky-500'}`) : ''}<span class="min-w-0 flex-1 text-sm [overflow-wrap:anywhere] ${done ? 'fait' : x.rest ? 'muted' : 'font-semibold'}">${label}</span>
+        ${live ? `<span class="text-lg font-bold tabular-nums text-indigo-700 dark:text-indigo-300" data-chrono role="timer">${clockText(left)}</span>` : ''}
+        ${x.sec && !done ? `<button type="button" class="icon-btn ${next || live ? '!bg-indigo-600 !text-on' : ''}" data-life-chrono="${id}" title="${going ? 'Pause' : 'Lancer le chrono'}" aria-label="${going ? 'Pause' : 'Lancer le chrono'}">${ic(going ? 'pause' : 'play')}</button>` : ''}
+        <label class="rond" data-action="rien"><input type="checkbox" data-etape="${id}" ${done ? 'checked' : ''} title="Étape faite" aria-label="${esc(x.t)} : étape faite" /></label>
+        ${live ? `<span class="pointer-events-none absolute inset-x-3 bottom-0 h-1 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10"><span class="block h-full bg-indigo-500" data-chrono-bar style="width:${100 - left / chrono.sec * 100}%"></span></span>` : ''}
+      </li>`;
+  }
+  function sessionHTML(date) {
+    const e = sessionFor(date), n = e.list.length, intro = e.intro ? `<div class="whitespace-pre-line break-words text-sm leading-relaxed">${esc(e.intro)}</div>` : '';
+    if (!n) return intro;
+    const next = e.list.find(x => !e.ok.has(x.i)), k = e.ok.size, when = e.r.when && e.r.reps.length ? `Du ${esc(e.r.when)}` : '';
+    return `${intro}${when ? `<p class="mt-1 text-xs muted">${when}</p>` : ''}
+      <div class="mb-2 mt-3 flex min-h-[32px] items-center gap-2 text-xs muted">${bar(k / n, k === n ? 'bg-emerald-500' : 'bg-indigo-500')}<span class="shrink-0 tabular-nums">${k}/${n}</span>${k ? `<button type="button" class="btn btn-ghost -my-1 shrink-0 px-2 text-xs" data-life-seance0="${date}">${ic('rotate-ccw', 'h-3.5 w-3.5')}Recommencer</button>` : ''}</div>
+      <div class="space-y-1.5">${e.groups.map(g => {
+        const d = g.steps.filter(x => e.ok.has(x.i)).length, all = d === g.steps.length;
+        return `<details class="rounded-xl border border-slate-200/70 dark:border-white/[0.07]" ${next && g.steps.includes(next) ? 'open' : ''}><summary class="flex min-h-[44px] cursor-pointer select-none items-center gap-2 px-3 text-sm font-bold">${all ? ic('circle-check', 'h-4 w-4 shrink-0 text-emerald-500') : ''}<span class="min-w-0 flex-1 [overflow-wrap:anywhere] ${all ? 'muted' : ''}">${esc(g.label)}</span><span class="shrink-0 text-xs font-medium tabular-nums muted">${d}/${g.steps.length}</span>${ic('chevron-down', 'chev h-4 w-4 shrink-0 transition')}</summary><ul class="space-y-0.5 pb-1">${g.steps.map(x => stepRow(e, x, x === next)).join('')}</ul></details>`;
+      }).join('')}</div>`;
+  }
   const openSession = i => { for (let j = 0; j < 7; j++) openSet.delete('seance-' + j); openSet.add('seance-' + i); };
   /* Fiches du coach : les notes du carnet dont le titre commence par « Coach » */
   function sheetsPanel() {
@@ -4342,12 +4491,14 @@ const LIFE = (() => {
   /* Onglet « Aujourd'hui » : la séance, les repas et les bonnes habitudes du jour */
   function formeJour() {
     const l = state.life, sp = l.sport, ti = todayIdx(), st = sportStats(), d = sp.days[ti], [midi, soir] = mealsOf(fmt(today()));
+    const now = sessionFor(fmt(today())), go = now && now.list.length && !d.done ? (now.ok.size ? `Reprendre la séance (${now.ok.size}/${now.list.length})` : 'Commencer la séance') : '';
     const target = st.goal || st.planned, goals = [num(l.coach.kcal) && `${nfInt.format(num(l.coach.kcal))} kcal`, num(l.coach.prot) && `${nfInt.format(num(l.coach.prot))} g de protéines`].filter(Boolean).join(' · ');
     const meal = (icon, label, t) => `<li class="ligne pr-3" data-action="forme" data-value="menus" tabindex="0">${iconTile(icon, 'orange')}<div class="min-w-0 flex-1"><div class="text-[13px] leading-snug muted">${label}</div>${lineTitle(t ? esc(t) : '<span class="font-medium muted">Pas encore choisi</span>')}</div></li>`;
     const shop = l.shopping.filter(i => !i.done).length;
     return `<div class="grid items-start gap-x-6 xl:grid-cols-2"><div class="min-w-0">
       <section class="card mb-5 p-4 sm:p-5">
         <div class="flex items-center gap-3">${iconTile(d.a.trim() ? 'dumbbell' : 'sofa', d.a.trim() ? 'emerald' : 'indigo')}<div class="min-w-0 flex-1"><p class="text-[13px] leading-snug muted">Séance du jour</p><h2 class="text-xl font-extrabold leading-snug [overflow-wrap:anywhere] ${d.done ? 'fait' : ''}">${d.a.trim() ? esc(d.a) : 'Repos'}</h2>${d.a.trim() && num(d.min) ? `<p class="text-sm muted">${num(d.min)} minutes</p>` : ''}</div>${d.a.trim() ? rond(`sport.days.${ti}.done`, d.done, 'Séance faite') : ''}</div>
+        ${go ? `<button type="button" class="btn btn-primary mt-4 min-h-[48px] w-full" data-action="forme" data-value="seances" data-jour="${ti}">${ic('play')}${go}</button>` : ''}
         <div class="mt-4 grid grid-cols-7 gap-1">${sp.days.map((x, i) => `<div class="text-center" title="${esc(x.a.trim() || 'Repos')}"><span class="text-xs font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[i].slice(0, 3)}.</span><span class="mx-auto mt-1 grid h-9 w-9 place-items-center rounded-full ${x.done && x.a.trim() ? 'bg-emerald-500 text-white' : x.a.trim() ? 'border-2 border-emerald-500/60' : 'bg-slate-900/[0.05] dark:bg-white/[0.06]'}">${x.done && x.a.trim() ? ic('check') : ''}</span></div>`).join('')}</div>
         <p class="mt-3 text-sm font-semibold">${target ? `${st.done} séance${pl(st.done)} sur ${target} cette semaine` : 'Aucune séance prévue cette semaine'}</p>
       </section>
@@ -4364,14 +4515,14 @@ const LIFE = (() => {
     const dayForm = (d, i, k) => `<div class="grid grid-cols-[1fr_6rem] gap-3">${field('Séance', txt(`sport.days.${i}.a`, d.a, `placeholder="Repos" data-life-r aria-label="Séance du ${DAYS[i].toLowerCase()}"`, 'input'))}${field('Minutes', inp(`sport.days.${i}.min`, d.min, `type="number" min="0" max="600" step="5" inputmode="numeric" placeholder="—" data-life-r aria-label="Durée du ${DAYS[i].toLowerCase()} en minutes"`, 'input tabular-nums'))}</div>
         <div class="mt-3 flex items-center justify-between gap-2"><span class="text-xs muted">Le détail vient de la note « Coach : séances » du carnet.</span><button type="button" class="btn btn-primary shrink-0" data-life-edit="${k}">${ic('check')}Terminé</button></div>`;
     const dayRow = (d, i) => {
-      const k = 'seance-' + i, a = d.a.trim(), min = a && num(d.min) ? `${num(d.min)} min` : '', form = editing.has(k), r = a && sessionOf(a, fmt(addDays(week, i)));
+      const k = 'seance-' + i, a = d.a.trim(), min = a && num(d.min) ? `${num(d.min)} min` : '', form = editing.has(k), date = fmt(addDays(week, i)), r = a && sessionOf(a, date);
       return `<div class="relative rounded-xl ${i === ti ? 'bg-indigo-500/[0.07] ring-1 ring-inset ring-indigo-500/25' : ''}"><details ${keep(k)}>
         <summary class="grid min-h-[44px] cursor-pointer select-none grid-cols-[2.75rem_1fr_auto] items-center gap-2 rounded-xl py-1.5 pl-2 pr-12 transition hover:bg-slate-900/[0.03] sm:grid-cols-[6rem_1fr_auto] dark:hover:bg-white/[0.03]">
           <span class="text-sm font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : ''}">${shortDay(DAYS[i])}</span>
           <span class="min-w-0 text-sm [overflow-wrap:anywhere] ${!a ? 'muted' : d.done ? 'line-through opacity-60' : ''}">${a ? esc(a) : 'Repos'}${min ? `<span class="block text-xs muted sm:hidden">${min}</span>` : ''}</span>
           <span class="flex items-center gap-2 text-xs tabular-nums muted"><span class="hidden sm:inline">${min}</span>${ic('chevron-down', 'chev h-4 w-4 transition')}</span>
         </summary>
-        <div class="px-2 pb-3 pt-1 sm:pl-[7rem] sm:pr-12">${form ? dayForm(d, i, k) : `${r ? sessionHTML(r) : a ? '<p class="text-sm muted">Pas de détail pour cette séance dans la note « Coach : séances ».</p>' : ''}<button type="button" class="btn btn-ghost -ml-2 mt-1 px-2 text-xs" data-life-edit="${k}">${ic(a ? 'pencil' : 'plus', 'h-3.5 w-3.5')}${a ? 'Modifier' : 'Ajouter une séance'}</button>`}</div>
+        <div class="px-2 pb-3 pt-1 sm:pl-[7rem]">${form ? dayForm(d, i, k) : `${r ? sessionHTML(date) : a ? '<p class="text-sm muted">Pas de détail pour cette séance dans la note « Coach : séances ».</p>' : ''}<button type="button" class="btn btn-ghost -ml-2 mt-1 px-2 text-xs" data-life-edit="${k}">${ic(a ? 'pencil' : 'plus', 'h-3.5 w-3.5')}${a ? 'Modifier' : 'Ajouter une séance'}</button>`}</div>
       </details>${a ? `<div class="absolute right-0 top-0">${rond(`sport.days.${i}.done`, d.done, 'Séance faite')}</div>` : ''}</div>`;
     };
     return `<div class="grid items-start gap-5 xl:grid-cols-2">
@@ -4386,15 +4537,17 @@ const LIFE = (() => {
   }
   function formeMenus() {
     const l = state.life, ti = todayIdx(), dishes = weekDishes();
-    const mealRow = (m, i) => `<div class="grid grid-cols-[2.75rem_1fr_1fr] items-center gap-1.5 rounded-xl px-2 py-0.5 sm:grid-cols-[6rem_1fr_1fr] ${i === ti ? 'bg-indigo-500/[0.07] ring-1 ring-inset ring-indigo-500/25' : ''}">
-        <span class="text-sm font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : ''}">${shortDay(DAYS[i])}</span>
-        ${txt(`meals.${i}.midi`, m.midi, `placeholder="Midi" aria-label="Midi, ${DAYS[i].toLowerCase()}"`)}
-        ${txt(`meals.${i}.soir`, m.soir, `placeholder="Soir" aria-label="Soir, ${DAYS[i].toLowerCase()}"`)}
-      </div>`;
+    const mon = parse(weekKey());
+    const dish = (i, k, icon, color, label, v) => `<label class="flex min-w-0 items-center gap-1 rounded-xl sm:bg-slate-900/[0.03] sm:pl-2.5 sm:dark:bg-white/[0.04]"><span class="grid w-6 shrink-0 place-items-center ${color}" title="${label}">${ic(icon)}</span>${txt(`meals.${i}.${k}`, v, `placeholder="À prévoir" aria-label="${label}, ${DAYS[i].toLowerCase()}"`, 'bare font-medium sm:py-2.5')}</label>`;
+    /* Un jour : sa date à gauche ; midi au-dessus du soir sur téléphone, côte à côte sur grand écran */
+    const mealRow = (m, i) => `<li class="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-3 px-3 py-2 sm:px-4 ${i === ti ? 'bg-indigo-500/[0.08]' : ''}" ${i === ti ? 'aria-current="date"' : ''}>
+        <span class="grid h-12 place-content-center rounded-xl text-center ${i === ti ? 'bg-indigo-500 text-on' : 'bg-slate-900/[0.05] dark:bg-white/[0.06]'}"><span class="block text-xs font-semibold leading-none ${i === ti ? '' : 'muted'}">${DAYS[i].slice(0, 3)}.</span><b class="mt-1 block text-base font-extrabold leading-none tabular-nums">${addDays(mon, i).getDate()}</b></span>
+        <div class="grid min-w-0 gap-x-2 sm:grid-cols-2">${dish(i, 'midi', 'sun', 'text-amber-500 dark:text-amber-400', 'Midi', m.midi)}${dish(i, 'soir', 'moon', 'text-indigo-500 dark:text-indigo-300', 'Soir', m.soir)}</div>
+      </li>`;
     return `<div class="grid items-start gap-5 xl:grid-cols-2">
-      <section class="card min-w-0 p-4 sm:p-5">${panelHead('utensils', 'orange', 'Menus de la semaine', 'Midi et soir, du lundi au dimanche', l.meals.some(m => m.midi || m.soir) ? `<button type="button" class="btn btn-ghost shrink-0 px-2.5 py-1.5 text-xs" data-life-clear="meals">${ic('eraser', 'h-3.5 w-3.5')}Vider</button>` : '')}
-        <div class="space-y-0.5">${l.meals.map(mealRow).join('')}</div>
-        ${dishes.length ? `<div class="mt-4 border-t border-slate-200/70 pt-4 dark:border-white/[0.06]"><button type="button" class="btn btn-soft min-h-[48px] w-full" data-life-shop="menus">${ic('list-plus')}Ajouter les ingrédients aux courses</button></div>
+      <section class="card min-w-0 p-4 sm:p-5">${panelHead('utensils', 'orange', 'Menus de la semaine', 'Touche un plat pour le changer', l.meals.some(m => m.midi || m.soir) ? `<button type="button" class="btn btn-ghost shrink-0 px-2.5 py-1.5 text-xs" data-life-clear="meals" aria-label="Vider les menus">${ic('eraser', 'h-3.5 w-3.5')}<span class="hidden sm:inline">Vider</span></button>` : '')}
+        <ul class="groupe -mx-4 border-y border-slate-200/70 sm:-mx-5 dark:border-white/[0.06]">${l.meals.map(mealRow).join('')}</ul>
+        ${dishes.length ? `<div class="mt-4"><button type="button" class="btn btn-soft min-h-[48px] w-full" data-life-shop="menus">${ic('list-plus')}Ajouter les ingrédients aux courses</button></div>
         <details class="mt-3" ${keep('dishes')}><summary class="flex min-h-[40px] cursor-pointer select-none items-center gap-2 text-xs font-semibold muted">${ic('carrot', 'h-3.5 w-3.5')}Ingrédients des plats (${dishes.filter(ingOf).length}/${dishes.length} renseignés)${ic('chevron-down', 'chev h-3.5 w-3.5 transition')}</summary>
           <div class="mt-2 space-y-1.5">${dishes.map(d => `<label class="grid items-center gap-1 sm:grid-cols-[minmax(8rem,12rem)_1fr]"><span class="truncate text-sm font-medium" title="${esc(d)}">${esc(d)}</span><input class="input py-1.5 text-sm" data-life-dish="${esc(d)}" value="${esc((dishOf(d) || {}).ing || '')}" placeholder="${esc(ingOf(d) || 'Ingrédients séparés par des virgules')}" aria-label="Ingrédients : ${esc(d)}" /></label>`).join('')}</div>
           <p class="mt-2 text-xs muted">Gardés d’une semaine sur l’autre : un plat qui revient garde ses ingrédients.</p></details>` : ''}
@@ -4785,6 +4938,8 @@ const LIFE = (() => {
     if (setPath(el.dataset.life, el.value)) later();
   });
   document.addEventListener('change', e => {
+    const st = e.target.dataset && e.target.dataset.etape;
+    if (st) { const [date, i] = st.split(':'); markStep(date, +i, e.target.checked); return; }
     const nw = e.target.closest && e.target.closest('[data-life-new]');
     if (nw) { addNew(nw, false); return; }
     const el = e.target.closest && e.target.closest('[data-life]');
@@ -4798,7 +4953,7 @@ const LIFE = (() => {
     e.preventDefault(); addNew(el, true);
   });
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-life-giftfor],[data-life-shop],[data-life-person],[data-life-add],[data-life-del],[data-life-push],[data-life-seen],[data-life-preset],[data-life-clear],[data-life-tick],[data-life-edit]');
+    const t = e.target.closest('[data-life-giftfor],[data-life-shop],[data-life-person],[data-life-add],[data-life-del],[data-life-push],[data-life-seen],[data-life-preset],[data-life-clear],[data-life-tick],[data-life-edit],[data-life-chrono],[data-life-seance0]');
     if (!t) return;
     inClick = true;
     try { onClick(t); } finally { inClick = false; }
@@ -4820,6 +4975,8 @@ const LIFE = (() => {
       const y = fEl('main').scrollTop; renderView(); fEl('main').scrollTop = y;
       return;
     }
+    if (ds.lifeChrono) { const [date, i] = ds.lifeChrono.split(':'); chronoPlay(date, +i); return; }
+    if (ds.lifeSeance0) { resetSession(ds.lifeSeance0); return; }
     if (ds.lifeTick) { if (setPath(ds.lifeTick, true)) { refresh(); toast('C’est fait', '', () => { setPath(ds.lifeTick, false); refresh(); }); } return; }
     if (ds.lifeShop) {
       const { add, missing } = shoppingFromMenus();
@@ -4876,7 +5033,8 @@ const LIFE = (() => {
     if (view === 'projets') open(l.projects, 'title'); else if (view === 'minitaku') open(l.salons, 'name');
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
-  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, sessionOf, openSession };
+  readSteps();
+  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, sessionOf, stepsOf, sessionFor, markStep, openSession };
 })();
 
 /* ============================================================
