@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
 <!-- Date de mise en ligne, écrite par outils/publier.sh (vide ici : pas de vérification en double-clic ni en aperçu) -->
-<meta name="hub-version" content="2026-12-11T01:05:35Z" />
+<meta name="hub-version" content="2026-12-11T20:00:22Z" />
 <style>
   /* Couleurs du hub : le thème clair, puis les trois thèmes sombres (Nuit, Noir profond, Forêt). a2 à a7 : la couleur d'accent, « on » : le texte posé dessus */
   :root { --fond: 244 245 251; --carte: 255 255 255; --pop: 255 255 255; --pop2: 255 255 255; --cote: 255 255 255; --on: 255 255 255; --a2: 199 210 254; --a3: 165 180 252; --a4: 129 140 248; --a5: 99 102 241; --a6: 79 70 229; --a7: 67 56 202; }
@@ -269,7 +269,7 @@
   </main>
 </div>
 
-<button id="fab" type="button" data-action="add" class="fixed bottom-6 right-5 z-30 hidden h-14 w-14 place-items-center rounded-2xl bg-indigo-600 text-on shadow-xl shadow-indigo-600/40 transition hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40 sm:right-6" aria-label="Ajout rapide" title="Ajout rapide (N)">
+<button id="fab" type="button" data-action="quick" class="fixed bottom-6 right-5 z-30 hidden h-14 w-14 place-items-center rounded-2xl bg-indigo-600 text-on shadow-xl shadow-indigo-600/40 transition hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40 sm:right-6" aria-label="Ajouter" title="Ajouter : écris, le hub range (A)">
   <i data-lucide="plus" class="h-7 w-7"></i>
 </button>
 
@@ -2340,7 +2340,7 @@ function viewHTML(v) {
 function renderView() {
   destroyCharts();
   const v = ui.view, { html, mount } = viewHTML(v);
-  fEl('fab').classList.toggle('lg:grid', !VIEWS[v].life); // sur téléphone, le « + » est dans la barre du bas
+  fEl('fab').classList.add('lg:grid'); // sur téléphone et tablette, le « + » est dans la barre du bas
   fEl('view').innerHTML = `<div class="${ui.animate ? 'view-enter' : ''}">${html}</div>`;
   ui.animate = false;
   if (mount && window.Chart) mount();
@@ -2632,69 +2632,116 @@ function parseQuick(text) {
   return { title: cap(title), date: date ? fmt(date) : '', time };
 }
 const guessCat = t => { const k = norm(t); return /dentiste|medecin|docteur|\bdr\b|kine|ophtalmo|vaccin|dermato|osteo|psy|hopital|clinique|sang|ordonnance|radio|irm|sage-femme|gyneco/.test(k) ? 'sante' : /voiture|garage|controle technique|vidange|pneu|\bmoto\b|carrosserie/.test(k) ? 'vehicule' : /plombier|chaudiere|ramonage|electricien|livraison|travaux|menage|serrurier/.test(k) ? 'logement' : 'admin'; };
-/* Rendez-vous noté en une ligne ; sans date reconnue, on ouvre la fiche complète */
-function quickRdv(text) {
-  const r = parseQuick(text), cat = guessCat(text);
-  if (!r.title || !r.date) { openForm(null, cat); fEl('f-title').value = r.title || text; if (r.time) fEl('f-time').value = r.time; setOnce(); return false; }
-  const it = normalize({ title: r.title, cat: CATS[cat] ? cat : 'admin', freq: { n: 0, unit: 'once' }, nextDate: r.date, time: r.time, createdAt: Date.now() });
-  state.items.push(it); save(); renderAll();
-  toast('Rendez-vous noté', `${it.title} · ${fmtWhen(it)}`, () => { state.items = state.items.filter(x => x.id !== it.id); save(); renderAll(); });
-  return true;
-}
 function setOnce() { const b = $('#f-freqs [data-unit="once"]'); if (b) b.click(); }
-function quickHint() {
-  const h = fEl('quick-hint'); if (!h) return;
-  const r = quickTo === 'rdv' ? parseQuick(fEl('quick-text').value) : null;
-  h.textContent = !r ? '' : !r.title ? 'Écris comme tu parles : « Dentiste mardi 14h30 ».' : r.date ? `${cap(dfLong.format(parse(r.date)))}${r.time ? ` à ${hourText(r.time)}` : ''}` : 'Ajoute un jour, ou valide pour choisir la date.';
-}
-/* Feuille « Ajouter » du téléphone : une échéance, ou une ligne notée aussitôt dans une liste */
-const QUICK = {
-  rdv: ['Rendez-vous', 'calendar-clock', 'Dentiste mardi 14h30', null],
-  shopping: ['Courses', 'shopping-cart', 'Lait, pain, piles…', t => LIFE.addArticles(t)],
-  ideas: ['Idée de sortie', 'lightbulb', 'Musée, randonnée, restaurant…', t => state.life.ideas.push({ id: uid(), t, d: '', done: false })],
-  mkTodo: ['Minitaku', 'store', 'Chose à faire pour Minitaku…', t => state.life.mkTodo.push({ id: uid(), t, d: '', done: false })],
-  notes: ['Note', 'notebook-pen', 'Titre de la note…', t => state.life.notes.unshift({ id: uid(), title: t.slice(0, 120), body: '', kind: '', who: [] })],
+/* Case « Ajouter » : chaque ligne écrite devient un rendez-vous, des courses, une idée, une note ou une pesée.
+   Tout se devine ici, sur l'appareil, par des règles en français : rien ne part sur internet. */
+const QUICK = { // libellé, image, message une fois ajouté
+  rdv: ['Rendez-vous', '📅', 'Rendez-vous noté'], shopping: ['Courses', '🛒', 'Ajouté aux courses'], ideas: ['Idée de sortie', '💡', 'Idée de sortie notée'],
+  mkTodo: ['Minitaku', '🏪', 'Ajouté à Minitaku'], notes: ['Note', '📝', 'Note créée'], poids: ['Pesée', '⚖️', 'Pesée notée'],
 };
-let quickTo = 'rdv';
-function openQuick() {
+const SMART_PRE = [ // le mot de tête choisit la place et disparaît ; « acheter » cède devant une date (« Acheter un cadeau samedi »)
+  [/^(?:courses?|liste de courses|[àa] acheter)\s*:\s*/i, 'shopping'],
+  [/^(?:id[ée]es? de sortie|id[ée]es?\s*:|sortie\s*:)\s*:?\s*/i, 'ideas'],
+  [/^minitaku\b\s*:?\s*/i, 'mkTodo'],
+  [/^(?:note|noter|[àa] noter)\s*:?\s+|^carnet\s*:\s*/i, 'notes'],
+  [/^(?:rdv|rendez-vous)\s*:\s*/i, 'rdv'],
+  [/^acheter\s*:?\s+(?:(?:du|des|de la|le|la|les|un|une)\s+|(?:de l|d|l)['’])?/i, 'shopping', true],
+];
+const SMART_KG = /^(je p[eè]se|poids|pes[ée]e)?\s*:?\s*(\d{2,3}(?:[.,]\d{1,2})?)\s*(kg|kilos?)?$/i;
+const SMART_IDEA = /\b(?:musee|expo|exposition|resto|restaurant|randonnee|rando|cinema|cine|concert|spectacle|theatre|balade|escape game|bowling|zoo|visiter|aller voir|festival|brocante|marche de noel)\b/;
+const SMART_N = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, douze: 12 };
+/* « tous les 6 mois », « chaque année », « tous les mardis », « annuel » : le rythme, retiré du texte */
+function smartFreq(t) {
+  let freq = null; const got = f => { freq = f; return ' '; };
+  t = t.replace(/ (?:tous les|toutes les|chaque|une fois par)(?: (\d{1,2}|une?|deux|trois|quatre|cinq|six|douze))? (jours?|semaines?|mois|ans?|années?)(?= )/i, (m, n, u) => got({ n: SMART_N[(n || '').toLowerCase()] || +n || 1, unit: /^j/i.test(u) ? 'day' : /^s/i.test(u) ? 'week' : /^m/i.test(u) ? 'month' : 'year' }));
+  if (!freq) t = t.replace(/ (?:tous les|chaque) (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?(?= )/i, (m, d) => { freq = { n: 1, unit: 'week' }; return ` ${d} `; });
+  if (!freq) t = t.replace(/ (annuel|mensuel|trimestriel|semestriel|hebdomadaire|hebdo)(?:le)?s?(?= )/i, (m, a) => got({ n: /^tri/i.test(a) ? 3 : /^sem/i.test(a) ? 6 : 1, unit: /^an/i.test(a) ? 'year' : /^h/i.test(a) ? 'week' : 'month' }));
+  return { t, freq };
+}
+/* Une ligne → sa place (kind) ; force = la place choisie à la main dans l'aperçu */
+function smartLine(line, force = '') {
+  const raw = String(line ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const pre = SMART_PRE.find(p => p[0].test(raw)), strong = pre && !pre[2], body = pre ? cap(raw.replace(pre[0], '').trim()) : raw;
+  const { t, freq } = smartFreq(' ' + (strong ? body : raw) + ' '), q = parseQuick(t), w = SMART_KG.exec(raw);
+  const v = w && (w[1] || w[3]) ? parseFloat(w[2].replace(',', '.')) : 0, kg = v >= 30 && v <= 250 ? w[2].replace('.', ',') : '';
+  const auto = strong ? pre[1] : kg ? 'poids' : freq || q.date ? 'rdv' : /\bminitaku\b/i.test(raw) ? 'mkTodo' : pre ? pre[1] : LIFE.shoppingLine(raw) ? 'shopping' : SMART_IDEA.test(norm(raw)) ? 'ideas' : 'notes';
+  return { raw, kind: QUICK[force] && (force !== 'poids' || kg) ? force : auto, auto, kg, freq, date: q.date, time: q.time, title: q.title || cap(body), text: body };
+}
+const smartParse = (text, over = new Map()) => String(text ?? '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, 30).map(l => smartLine(l, over.get(l)));
+/* Ce que le hub a compris, en texte simple (aperçu et message) */
+function smartText(e) {
+  const when = d => { const x = parse(d); return cap(dfDayLong.format(x)) + (x.getFullYear() !== today().getFullYear() ? ' ' + x.getFullYear() : ''); };
+  if (e.kind === 'rdv') return [e.title, e.date ? when(e.date) + (e.time ? ` à ${hourText(e.time)}` : '') : 'date à choisir', e.freq ? freqLabel(e.freq).toLowerCase() : ''].filter(Boolean).join(' · ');
+  if (e.kind === 'shopping') return LIFE.splitArticles(e.text).map(x => { const a = LIFE.parseArticle(x); return a.q ? `${a.t} (${a.q})` : a.t; }).join(', ');
+  if (e.kind === 'poids') return `${e.kg} kg aujourd’hui`;
+  if ((e.kind === 'ideas' || e.kind === 'mkTodo') && e.date) return `${e.title} · ${when(e.date)}`;
+  return e.text;
+}
+/* Range chaque ligne à sa place ; un rendez-vous sans jour est laissé de côté. Renvoie ce qui a été ajouté et de quoi l'annuler. */
+function smartApply(list) {
+  const shop = JSON.stringify(state.life.shopping), ids = new Set(), done = [], l = state.life;
+  for (const e of list) {
+    const id = uid();
+    if (e.kind === 'rdv') { if (!e.date) continue; const it = normalize({ title: e.title, cat: guessCat(e.title), freq: e.freq || { n: 0, unit: 'once' }, nextDate: e.date, time: e.time, createdAt: Date.now() }); if (!it) continue; state.items.push(it); ids.add(it.id); }
+    else if (e.kind === 'shopping') { if (!LIFE.addArticles(e.text).some(Boolean)) continue; }
+    else if (e.kind === 'ideas' || e.kind === 'mkTodo') l[e.kind].push({ id, t: e.date ? e.title : e.text, d: e.date, done: false });
+    else if (e.kind === 'notes') l.notes.unshift({ id, title: e.text.length > 120 ? e.text.slice(0, 80).trim() + '…' : e.text, body: e.text.length > 120 ? e.text : '', kind: '', who: [] });
+    else if (e.kind === 'poids' && e.kg) l.poids.push({ id, d: fmt(today()), kg: e.kg, cm: '' });
+    else continue;
+    ids.add(id); done.push(e);
+  }
+  return { done, undo: () => { state.items = state.items.filter(x => !ids.has(x.id)); for (const k of ['ideas', 'mkTodo', 'notes', 'poids']) state.life[k] = state.life[k].filter(x => !ids.has(x.id)); state.life.shopping = JSON.parse(shop); save(); renderAll(); } };
+}
+let quickOver = new Map(); // places choisies à la main, par ligne
+const FINE = () => window.matchMedia('(pointer: fine)').matches;
+function quickPreview() {
+  const box = fEl('quick-preview'); if (!box) return;
+  const list = smartParse(fEl('quick-text').value, quickOver), opts = e => Object.entries(QUICK).filter(([k]) => k !== 'poids' || e.kg).map(([k, q]) => `<option value="${k}"${k === e.kind ? ' selected' : ''}>${k === 'rdv' && e.freq ? 'Échéance' : q[0]}</option>`).join('');
+  // l'étiquette cache un vrai menu déroulant (transparent, posé dessus) : petit à l'œil, 16 px pour le téléphone
+  box.innerHTML = list.map((e, i) => `<li class="flex items-center gap-2.5 rounded-xl bg-slate-900/[0.04] p-2 dark:bg-white/[0.05]"><label class="relative inline-flex shrink-0 items-center gap-1 rounded-lg bg-carte px-2 py-1 text-xs font-semibold shadow-sm ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-indigo-500 dark:ring-white/10"><span aria-hidden="true">${QUICK[e.kind][1]}</span>${e.kind === 'rdv' && e.freq ? 'Échéance' : QUICK[e.kind][0]}<span class="muted" aria-hidden="true">▾</span><select class="absolute inset-0 h-full w-full cursor-pointer opacity-0" data-quick-line="${i}" aria-label="Où ranger « ${esc(e.raw.slice(0, 40))} »">${opts(e)}</select></label><span class="line-clamp-2 min-w-0 flex-1 text-sm leading-snug [overflow-wrap:anywhere] ${e.kind === 'rdv' && !e.date ? 'text-amber-600 dark:text-amber-300' : ''}">${esc(smartText(e))}</span></li>`).join('');
+  fEl('quick-go').lastElementChild.textContent = list.length > 1 ? `Tout ajouter (${list.length})` : 'Ajouter';
+  fEl('quick-hint').textContent = !list.length ? `Une chose par ligne${FINE() ? ' (Maj + Entrée)' : ''} : rendez-vous, courses, idée, note, pesée… Le hub range tout seul.` : list.some(e => e.kind === 'rdv' && !e.date) ? 'Sans jour reconnu, la fiche complète s’ouvrira pour choisir la date.' : 'Pas la bonne place ? Change-la dans la liste.';
+}
+function quickSubmit() {
+  const f = fEl('quick-text'), list = smartParse(f.value, quickOver); if (!list.length) { f.focus(); return; }
+  const later = list.filter(e => e.kind === 'rdv' && !e.date);
+  if (later.length > 1) { fEl('quick-hint').textContent = `${later.length} rendez-vous sans jour : ajoute un jour à chacun (« mardi », « le 12 »…).`; f.focus(); return; }
+  const r = smartApply(list.filter(e => e !== later[0])), n = r.done.length, count = {};
+  r.done.forEach(e => { const k = e.kind === 'rdv' && e.freq ? 'Échéance' : QUICK[e.kind][0]; count[k] = (count[k] || 0) + 1; });
+  if (n) { save(); renderAll(); toast(n === 1 ? (r.done[0].kind === 'rdv' && r.done[0].freq ? 'Échéance ajoutée' : QUICK[r.done[0].kind][2]) : `${n} ajouts`, n === 1 ? smartText(r.done[0]) : Object.entries(count).map(([k, c]) => k + (c > 1 ? ` ×${c}` : '')).join(' · '), r.undo); }
+  if (later[0]) { const e = later[0]; openForm(null, guessCat(e.title)); fEl('f-title').value = e.title; if (e.time) fEl('f-time').value = e.time; if (e.freq) setFreq(e.freq.n, e.freq.unit); else setOnce(); return; }
+  f.value = ''; quickOver.clear(); quickPreview(); f.focus();
+}
+/* Feuille « Ajouter » (le « + » du téléphone, le bouton flottant ou la touche A sur l'ordinateur) */
+function openQuick(text = '') {
   setMobileNav(false);
   formCtx = { quick: true };
   fEl('modal-root').innerHTML = `<div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="quick-title">
     <div class="modal-backdrop absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-action="close-modal"></div>
     <div class="modal-panel relative w-full max-w-md overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-pop sm:rounded-3xl">
       <div class="flex items-center px-5 pt-4"><h2 id="quick-title" class="flex-1 text-lg font-bold">Ajouter</h2><button type="button" class="icon-btn -mr-2" data-action="close-modal" aria-label="Fermer"><i data-lucide="x" class="h-5 w-5"></i></button></div>
-      <div class="space-y-4 px-5 pb-5 pt-2">
-        <button type="button" class="flex w-full items-center gap-3 rounded-2xl bg-indigo-600 p-4 text-left text-on shadow-lg shadow-indigo-600/25 transition active:scale-[.98]" data-action="quick-item"><i data-lucide="calendar-plus" class="h-6 w-6 shrink-0"></i><span><span class="block font-semibold">Nouvelle échéance</span><span class="block text-xs opacity-80">Entretien, contrat, papier, rendez-vous…</span></span></button>
-        <form id="quick-form" novalidate class="space-y-3 rounded-2xl border border-slate-200/80 p-3 dark:border-white/[0.08]">
-          <div class="flex flex-wrap gap-2" role="group" aria-label="Où noter">${Object.entries(QUICK).map(([k, q]) => `<button type="button" class="fchip" data-action="quick-dest" data-value="${k}"><i data-lucide="${q[1]}" class="h-3.5 w-3.5"></i>${q[0]}</button>`).join('')}</div>
-          <p id="quick-hint" class="text-xs font-medium text-indigo-600 empty:hidden dark:text-indigo-300" aria-live="polite"></p>
-          <div class="flex gap-2"><input id="quick-text" class="input min-w-0 flex-1" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Texte à noter" /><button type="submit" class="btn btn-primary shrink-0" aria-label="Noter"><i data-lucide="plus" class="h-5 w-5"></i></button></div>
-        </form>
-      </div>
+      <form id="quick-form" novalidate class="space-y-3 px-5 pt-2" style="padding-bottom:max(1.25rem,env(safe-area-inset-bottom))">
+        <textarea id="quick-text" rows="3" maxlength="3000" class="input w-full resize-none leading-relaxed" autocomplete="off" enterkeyhint="enter" aria-label="Ce que tu veux ajouter" aria-describedby="quick-hint" placeholder="Dentiste mardi 14h30&#10;Lait, pain, piles&#10;Idée : musée d’Orsay"></textarea>
+        <p id="quick-hint" class="text-xs muted"></p>
+        <ul id="quick-preview" class="max-h-[38dvh] space-y-1.5 overflow-y-auto empty:hidden" aria-label="Ce que le hub a compris" aria-live="polite"></ul>
+        <div class="flex gap-2.5"><button type="button" class="btn btn-soft min-h-[48px] flex-1" data-action="quick-item"><i data-lucide="calendar-plus" class="h-4 w-4"></i>Fiche complète</button><button type="submit" id="quick-go" class="btn btn-primary min-h-[48px] flex-[1.4]"><i data-lucide="plus" class="h-5 w-5"></i><span>Ajouter</span></button></div>
+      </form>
     </div></div>`;
-  fEl('quick-form').addEventListener('submit', e => {
-    e.preventDefault();
-    const f = fEl('quick-text'), t = f.value.trim(); if (!t) { f.focus(); return; }
-    if (quickTo === 'rdv') { if (quickRdv(t.slice(0, 300))) { f.value = ''; quickHint(); f.focus(); } return; }
-    QUICK[quickTo][3](t.slice(0, 300)); f.value = '';
-    save(); renderAll(); f.focus();
-    toast(QUICK[quickTo][0], `« ${t.slice(0, 80)} » ajouté.`);
-  });
-  fEl('quick-text').addEventListener('input', quickHint);
-  quickDest(quickTo); icons();
-}
-function quickDest(k) {
-  if (!QUICK[k] || !fEl('quick-text')) return;
-  quickTo = k; fEl('quick-text').placeholder = QUICK[k][2];
-  $$('[data-action="quick-dest"]').forEach(b => { const on = b.dataset.value === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  quickHint();
+  const f = fEl('quick-text'); f.value = String(text).slice(0, 3000); quickOver = new Map();
+  fEl('quick-form').addEventListener('submit', e => { e.preventDefault(); quickSubmit(); });
+  f.addEventListener('input', quickPreview);
+  // Entrée valide sur l'ordinateur (Maj + Entrée : une autre ligne) ; sur le téléphone, Entrée passe à la ligne
+  f.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || e.metaKey || (!e.shiftKey && FINE()))) { e.preventDefault(); quickSubmit(); } });
+  fEl('quick-preview').addEventListener('change', e => { const s = e.target.closest('[data-quick-line]'), l = s && smartParse(f.value)[+s.dataset.quickLine]; if (!l) return; quickOver.set(l.raw, s.value); quickPreview(); });
+  quickPreview(); icons();
+  if (FINE()) setTimeout(() => f.focus({ preventScroll: true }), 60);
 }
 /* Texte ou lien partagé vers le hub : le service worker l'a déposé dans un cache local, il ne passe jamais par internet */
 async function takeShared() {
   try {
     const c = await caches.open('lifehomehub-partage'), r = await c.match('partage'); if (!r) return;
     const t = (await r.text()).trim(); await c.delete('partage'); if (!t) return;
-    openQuick(); quickDest(parseQuick(t).date ? 'rdv' : 'shopping'); fEl('quick-text').value = t.slice(0, 300); quickHint();
+    openQuick(t);
   } catch (e) { console.warn('Partage illisible', e); }
 }
 /* Balayage au doigt d'une échéance : vers la droite « Fait », vers la gauche « Reporter » */
@@ -3174,8 +3221,14 @@ document.addEventListener('click', e => {
     case 'open-nav': setMobileNav(true); break;
     case 'tab': e.preventDefault(); nav(el.dataset.view); break;
     case 'quick': openQuick(); break;
-    case 'quick-item': { const t = fEl('quick-text') ? fEl('quick-text').value.trim() : ''; openForm(null, defaultCat()); if (t) fEl('f-title').value = t; break; }
-    case 'quick-dest': quickDest(v); break;
+    case 'quick-item': { // la première ligne écrite pré-remplit la fiche complète
+      const q = fEl('quick-text') ? smartParse(fEl('quick-text').value)[0] : null, r = q && q.kind === 'rdv' ? q : null;
+      openForm(null, r ? guessCat(r.title) : defaultCat()); if (!q) break;
+      fEl('f-title').value = r ? r.title : q.raw;
+      if (r && r.date) fEl('f-date').value = r.date; if (r && r.time) fEl('f-time').value = r.time;
+      if (r && r.freq) setFreq(r.freq.n, r.freq.unit); else if (r && r.date) setOnce();
+      break;
+    }
     case 'toggle-search': setSearch(fEl('search-wrap').classList.contains('hidden')); break;
     case 'close-nav': setMobileNav(false); break;
     case 'clear-search': clearSearch(); break;
@@ -3260,6 +3313,7 @@ document.addEventListener('keydown', e => {
   if (confirmResolve || formCtx) return;
   if (e.key === '/') { e.preventDefault(); fEl('search').focus(); }
   else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openForm(null, defaultCat()); }
+  else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); openQuick(); }
 });
 window.addEventListener('hashchange', route);
 window.matchMedia('(min-width: 1280px)').addEventListener('change', () => { if (ui.view === 'semaine' && !formCtx) renderView(); });
@@ -4811,6 +4865,14 @@ const LIFE = (() => {
     back(i); return 'back';
   }
   const addArticles = (text, list = '') => splitArticles(text).map(t => addArticle(t, list));
+  /* Case « Ajouter » : un article du catalogue, ou un article connu suivi d'une précision (« lait demi-écrémé », pas « rendre le pain à Paul ») */
+  function isArticle(text) {
+    const { t } = parseArticle(text), key = artKey(t), w = key.split(' '); if (!t) return false;
+    if (CAT_BY.has(key) || LOOK.some(x => x.key === key)) return true;
+    const k = known(t); return !!k && CAT_BY.has(k.key) && w.length <= 3 && k.w.includes(w[0]);
+  }
+  /* « lait, pain, piles » : au moins la moitié des morceaux sont des articles (le seul, s'il n'y en a qu'un) */
+  const shoppingLine = text => { const p = splitArticles(text), k = p.filter(isArticle).length; return p.length > 0 && (p.length === 1 ? k === 1 : k * 2 >= p.length); };
 
   /* Tuiles */
   const artIcon = t => { const k = known(t); return k && k.e ? `<span class="art-i" aria-hidden="true">${k.e}</span>` : `<span class="art-i lettre" aria-hidden="true">${esc(cap(t.trim()).slice(0, 1) || '?')}</span>`; };
@@ -5536,7 +5598,7 @@ const LIFE = (() => {
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
   readSteps();
-  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
+  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
 })();
 
 /* ============================================================
@@ -5546,7 +5608,7 @@ const state = load();
 const firstRun = !!state.seeded;
 delete state.seeded;
 const ui = { view: null, q: '', hit: null, status: 'all', cat: 'all', sort: 'date', mode: state.settings.listMode === 'table' ? 'table' : 'cards', mobileNav: false, weekOff: 0, note: '', animate: true, booted: false };
-if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, ficheHTML, periodOf, wear, passStatus, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, costText, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, FILES, parseQuick, guessCat, hourText, fmtWhen, UPDATE, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
+if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, ficheHTML, periodOf, wear, passStatus, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, costText, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, FILES, parseQuick, guessCat, smartLine, smartParse, smartText, smartApply, hourText, fmtWhen, UPDATE, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
 { const a = rollAuto(), b = LIFE.roll(), c = !state.settings.since; if (c) state.settings.since = Date.now(); if (a || b || c || firstRun) save(); }
 applyTheme();
 if (!location.hash) history.replaceState(null, '', '#/semaine');
