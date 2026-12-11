@@ -6,6 +6,8 @@
 <!-- La page ne peut envoyer de données qu'à elle-même et à GitHub (synchronisation) : même un contenu piégé ne pourrait pas faire sortir la clé -->
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
+<!-- Date de mise en ligne, écrite par outils/publier.sh (vide ici : pas de vérification en double-clic ni en aperçu) -->
+<meta name="hub-version" content="2026-12-11T01:04:18Z" />
 <style>
   /* Couleurs du hub : le thème clair, puis les trois thèmes sombres (Nuit, Noir profond, Forêt). a2 à a7 : la couleur d'accent, « on » : le texte posé dessus */
   :root { --fond: 244 245 251; --carte: 255 255 255; --pop: 255 255 255; --pop2: 255 255 255; --cote: 255 255 255; --on: 255 255 255; --a2: 199 210 254; --a3: 165 180 252; --a4: 129 140 248; --a5: 99 102 241; --a6: 79 70 229; --a7: 67 56 202; }
@@ -1362,7 +1364,7 @@ const SYNC = (() => {
   /* Nouvelle clé sur un appareil déjà connecté */
   const renew = () => cfg && (cfg.stopped || (cfg.since && Date.now() > cfg.since + 345 * 864e5));
   document.addEventListener('submit', e => { if (e.target && e.target.id === 'sync-form') { e.preventDefault(); connect(fEl('sync-key').value); } });
-  return { init, run, changed, flush, connect, disconnect, now, block, banner, readFile, writeFile, removeFile, readRaw, writeBytes, versions, on: () => !!cfg, info: () => cfg || {}, status: () => status, error: () => error, doc };
+  return { init, run, changed, flush, connect, disconnect, now, block, banner, readFile, writeFile, removeFile, readRaw, writeBytes, versions, busy, on: () => !!cfg, info: () => cfg || {}, status: () => status, error: () => error, doc };
 })();
 
 /* ============================================================
@@ -3047,13 +3049,13 @@ function toast(title, sub = '', undo = null, tone = 'success') {
   el.querySelector('[data-x]').addEventListener('click', () => { clearTimeout(timer); close(); });
 }
 let confirmResolve = null;
-function askConfirm({ title, text, ok = 'Confirmer', cancel = 'Annuler', danger = false }) {
+function askConfirm({ title, text, ok = 'Confirmer', cancel = 'Annuler', danger = false, icon = '' }) {
   return new Promise(res => {
     const root = fEl('confirm-root');
     root.innerHTML = `<div class="fixed inset-0 z-[70] grid place-items-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="c-title">
       <div class="modal-backdrop absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-c="0"></div>
       <div class="modal-panel relative w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-pop">
-        <span class="grid h-11 w-11 place-items-center rounded-2xl ${danger ? TONES.red : TONES.indigo}"><i data-lucide="${danger ? 'triangle-alert' : 'info'}" class="h-5 w-5"></i></span>
+        <span class="grid h-11 w-11 place-items-center rounded-2xl ${danger ? TONES.red : TONES.indigo}"><i data-lucide="${icon || (danger ? 'triangle-alert' : 'info')}" class="h-5 w-5"></i></span>
         <h3 id="c-title" class="mt-4 text-lg font-bold">${title}</h3>
         <p class="mt-1.5 text-sm muted">${text}</p>
         <div class="mt-6 flex justify-end gap-2">${cancel ? `<button type="button" class="btn btn-soft" data-c="0">${cancel}</button>` : ''}<button type="button" class="btn ${danger ? 'bg-red-600 text-white hover:bg-red-500' : 'btn-primary'}" data-c="1">${ok}</button></div>
@@ -3065,6 +3067,46 @@ function askConfirm({ title, text, ok = 'Confirmer', cancel = 'Annuler', danger 
     setTimeout(() => { const b = root.querySelector('[data-c="1"]'); if (b) b.focus(); }, 30);
   });
 }
+
+/* ============================================================
+   Nouvelle version
+   outils/publier.sh écrit la date de mise en ligne dans la page (balise hub-version) et dans version.txt.
+   Celle du site est plus récente que celle de la page ouverte : une fenêtre propose de réactualiser.
+   ============================================================ */
+const UPDATE = (() => {
+  const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+  const newer = (a, b) => DATE.test(a) && DATE.test(b) && a > b;
+  const stampOf = html => (/hub-version" content="([^"]*)"/.exec(html) || [])[1] || '';
+  const get = url => fetch(url, { cache: 'no-cache' }).then(r => (r.ok ? r.text() : '')).catch(() => '');
+  /* « new » : une nouvelle version est là ; « soon » : annoncée, mais la page reçue est encore l'ancienne (réactualiser ne servirait à rien) */
+  async function look(mine) {
+    if (!newer((await get('version.txt')).trim(), mine)) return '';
+    return newer(stampOf(await get('life-home-hub.html')), mine) ? 'new' : 'soon';
+  }
+  let mine = '', next = 0, open = false;
+  async function check() {
+    if (open || document.visibilityState !== 'visible' || Date.now() < next) return;
+    next = Date.now() + 60000; // au plus une vérification par minute
+    const found = await look(mine);
+    if (found === 'soon') { next = 0; setTimeout(check, 30000); }
+    if (found === 'new' && !open) { open = true; ask(); }
+  }
+  async function ask() {
+    if (SYNC.busy()) return setTimeout(ask, 3000); // jamais pendant une saisie ni par-dessus une autre fenêtre
+    const ok = await askConfirm({ title: 'Nouvelle version disponible', text: 'Le hub a été mis à jour. Réactualise la page pour l’utiliser : tes données ne bougent pas.', ok: '<i data-lucide="refresh-cw" class="h-4 w-4"></i>Réactualiser', cancel: 'Plus tard', icon: 'sparkles' });
+    open = false;
+    if (ok) { flushSave(); location.reload(); } else next = Date.now() + 30 * 60000; // « Plus tard » : reposé dans une demi-heure
+  }
+  function init() {
+    mine = stampOf(document.head.innerHTML);
+    if (!DATE.test(mine) || !/^https?:$/.test(location.protocol)) return;
+    setTimeout(check, 3000);
+    setInterval(check, 5 * 60000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('online', check);
+  }
+  return { init, look, newer, stampOf };
+})();
 
 /* ============================================================
    Évènements
@@ -5123,7 +5165,7 @@ const state = load();
 const firstRun = !!state.seeded;
 delete state.seeded;
 const ui = { view: null, q: '', hit: null, status: 'all', cat: 'all', sort: 'date', mode: state.settings.listMode === 'table' ? 'table' : 'cards', mobileNav: false, weekOff: 0, animate: true, booted: false };
-if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, ficheHTML, periodOf, wear, passStatus, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, costText, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, FILES, parseQuick, guessCat, hourText, fmtWhen, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
+if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, ficheHTML, periodOf, wear, passStatus, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, costText, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, FILES, parseQuick, guessCat, hourText, fmtWhen, UPDATE, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
 { const a = rollAuto(), b = LIFE.roll(), c = !state.settings.since; if (c) state.settings.since = Date.now(); if (a || b || c || firstRun) save(); }
 applyTheme();
 if (!location.hash) history.replaceState(null, '', '#/semaine');
@@ -5131,6 +5173,7 @@ route();
 ui.booted = true;
 AUTOFILE.init();
 SYNC.init(firstRun);
+UPDATE.init();
 setTimeout(() => NOTIFY.check(), 3000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') NOTIFY.check(); });
 /* Application installable et hors ligne : le service worker ne fonctionne qu'en http(s) (ex. localhost:8765) */
