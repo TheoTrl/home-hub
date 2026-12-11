@@ -4707,7 +4707,7 @@ const LIFE = (() => {
     return `<div class="mb-4 flex flex-wrap items-center gap-4"><div class="flex-1"><h2 class="text-2xl font-extrabold tracking-tight">Semaine du ${dfDayMonth.format(parse(w.start))}</h2><p class="mt-0.5 text-sm muted">${off ? 'La semaine prochaine' : doneText(c)}</p></div><div class="w-[26rem] [&>.choix]:mb-0">${weekSeg(off)}</div></div>${late}<div class="mb-4 grid grid-cols-7 gap-2.5">${Array.from({ length: 7 }, (_, i) => col(fmt(addDays(parse(w.start), i)))).join('')}</div>`;
   }
 
-  /* L'accueil choisi dans les Paramètres (ou tout en bas de la page) */
+  /* L'accueil choisi dans les Paramètres (ou tout en haut de la page) */
   function weekView() {
     const off = ui.weekOff ? 1 : 0, w = weekData(off), mode = state.settings.home, ti = todayIdx();
     const done = off ? [] : weekDone(w.start, w.end), nLate = w.late.items.length + w.late.steps.length;
@@ -4715,8 +4715,9 @@ const LIFE = (() => {
     const c = { off, w, done, nLate, T: fmt(today()), total: done.length + nLate + w.todo + sportLeft };
     const board = mode === 'liste' && isWide();
     const body = mode === 'focus' && !off ? weekFocus(c) : mode === 'agenda' ? weekAgenda(c) : board ? weekBoard(c) : weekList(c);
-    return `${backupBanner()}${qBanner()}<div class="${board ? '' : 'mx-auto max-w-2xl'}">${body}${weekTiles()}
-      <div class="choix mb-0" role="group" aria-label="Présentation de l’accueil">${Object.entries(HOMES).map(([k, [l]]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-action="home" data-value="${k}" aria-pressed="${mode === k}">${k === 'liste' && isWide() ? 'Colonnes' : l}</button>`).join('')}</div></div>`;
+    return `${backupBanner()}${qBanner()}<div class="${board ? '' : 'mx-auto max-w-2xl'}">
+      <div class="choix" role="group" aria-label="Présentation de l’accueil">${Object.entries(HOMES).map(([k, [l]]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-action="home" data-value="${k}" aria-pressed="${mode === k}">${k === 'liste' && isWide() ? 'Colonnes' : l}</button>`).join('')}</div>
+      ${body}${weekTiles()}</div>`;
   }
 
   /* ---------- Événements ---------- */
