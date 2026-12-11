@@ -20,7 +20,6 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  if (req.url.endsWith('/version.txt')) return; // date de la version en ligne : jamais depuis une copie
   // no-cache : le navigateur revérifie toujours le fichier auprès du serveur (sinon une ancienne version peut rester)
   const kept = () => caches.match(req, { ignoreSearch: true });
   const net = fetch(req, { cache: 'no-cache' }).then(res => {
