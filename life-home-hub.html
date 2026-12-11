@@ -108,6 +108,7 @@
   input[type=search]::-webkit-search-cancel-button { display: none; }
   summary { list-style: none; } summary::-webkit-details-marker { display: none; }
   details[open] > summary .chev { transform: rotate(180deg); }
+  [data-keep] { scroll-margin-top: 5.5rem; }
   #view .grid > .card { min-width: 0; } /* une ligne tronquée ne doit pas élargir la colonne */
   .preload * { transition: none !important; }
 
@@ -2025,7 +2026,7 @@ function viewTimeline() {
   const max = Math.max(1, ...months.map(m => m.length)), sel = Math.min(11, Math.max(0, ui.month | 0)), evs = months[sel];
   const cell = (b, i) => { const n = months[i].length, on = i === sel; return `<button type="button" class="relative flex min-h-[5.25rem] flex-col justify-between overflow-hidden rounded-2xl border p-3 text-left transition ${on ? 'border-indigo-500 ring-2 ring-indigo-500/50' : 'border-transparent hover:border-indigo-500/40'}" style="background:rgb(var(--a5) / ${(n ? 0.08 + 0.34 * n / max : 0.04).toFixed(2)})" data-action="month" data-value="${i}" aria-pressed="${on}" aria-label="${cap(dfMonth.format(b.date))}, ${n} date${pl(n)}"><span class="text-[13px] font-bold">${cap(dfMonthOnly.format(b.date))}${b.date.getMonth() === 0 ? `<span class="muted"> ${b.date.getFullYear()}</span>` : ''}</span><span class="text-2xl font-extrabold leading-none tabular-nums">${n || '<span class="text-base font-semibold muted">–</span>'}</span></button>`; };
   const evRow = e => (e.it ? lineItem(e.it, { sub: e.late ? null : `<span class="muted">${[cap(dfWeekday.format(e.date)), e.it.asset && esc(e.it.asset)].filter(Boolean).join(' · ')}</span>`, right: e.late ? '' : sideText(dfDM.format(e.date)), tick: e.late || fmt(e.date) === e.it.nextDate })
-    : `<li class="ligne pr-3" data-action="nav" data-view="${e.view}" tabindex="0"><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES[e.tone]}"><i data-lucide="${e.icon}" class="h-4 w-4"></i></span><div class="min-w-0 flex-1">${lineTitle(e.t)}<div class="text-[13px] leading-snug muted">${[cap(dfWeekday.format(parse(e.d))), e.sub].filter(Boolean).join(' · ')}</div></div>${sideText(dfDM.format(parse(e.d)))}</li>`);
+    : `<li class="ligne pr-3" data-action="nav" data-view="${e.view}" ${e.recap ? `data-recap="${esc(e.recap)}"` : ''} tabindex="0"><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES[e.tone]}"><i data-lucide="${e.icon}" class="h-4 w-4"></i></span><div class="min-w-0 flex-1">${lineTitle(e.t)}<div class="text-[13px] leading-snug muted">${[cap(dfWeekday.format(parse(e.d))), e.sub].filter(Boolean).join(' · ')}</div></div>${sideText(dfDM.format(parse(e.d)))}</li>`);
   return `<div class="mb-5">${catChips()}${ui.q ? `<div class="mt-3 flex flex-wrap items-center gap-2 text-sm muted"><i data-lucide="search" class="h-4 w-4"></i>Filtré sur « <span class="font-semibold text-slate-900 dark:text-white">${esc(ui.q)}</span> »<button type="button" class="btn btn-ghost px-2 py-1 text-xs" data-action="clear-search">Effacer</button></div>` : ''}</div>
   <div class="grid items-start gap-6 xl:grid-cols-2"><div class="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5">${proj.map(cell).join('')}</div>
   <div>${evs.length ? lineGroup(cap(dfMonth.format(proj[sel].date)), `${evs.length} date${pl(evs.length)}`, evs.map(evRow)) : `<h2 class="titre-g">${cap(dfMonth.format(proj[sel].date))}</h2>${smallEmpty('sun', 'Mois calme', 'Rien de prévu pour l’instant.')}`}</div></div>`;
@@ -2146,11 +2147,14 @@ const SEARCH = (() => {
     if (!el) return;
     for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
     const box = el.closest('li, article, tr') || (el.matches('input, textarea') ? el : el.closest('div, p, section') || el);
-    box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    flash(box);
+  }
+  function flash(box, block = 'center') {
+    box.scrollIntoView({ block, behavior: 'smooth' });
     box.classList.remove('search-hit'); void box.offsetWidth; box.classList.add('search-hit');
     setTimeout(() => box.classList.remove('search-hit'), 2700);
   }
-  return { results, block, focusHit };
+  return { results, block, focusHit, flash };
 })();
 
 /* ============================================================
@@ -2320,6 +2324,7 @@ function renderView() {
   if (mount && window.Chart) mount();
   icons();
   if (ui.hit) { const h = ui.hit; ui.hit = null; setTimeout(() => SEARCH.focusHit(h), 90); }
+  if (ui.recap) { const k = ui.recap; ui.recap = ''; setTimeout(() => { const el = fEl('view').querySelector(`[data-keep="${CSS.escape(k)}"]`); const now = el && el.querySelector('details[open] [data-now]'); if (el) SEARCH.flash(now || el, now ? 'center' : 'start'); }, 90); }
 }
 /* Barre du bas (téléphone et tablette) : les trois vues du quotidien, l'ajout et le menu complet */
 function renderTabbar() {
@@ -3072,7 +3077,7 @@ document.addEventListener('click', e => {
   if (!el || el.closest('#confirm-root')) return;
   const a = el.dataset.action, id = el.dataset.id, v = el.dataset.value;
   switch (a) {
-    case 'nav': e.preventDefault(); nav(el.dataset.view); break;
+    case 'nav': e.preventDefault(); if (el.dataset.recap) LIFE.openRecap(el.dataset.recap); nav(el.dataset.view); break;
     case 'copy': copyText(v, el.dataset.label); break;
     case 'week': ui.weekOff = +v ? 1 : 0; ui.weekDay = ''; renderView(); break;
     case 'week-day': ui.weekDay = ui.weekDay === v ? '' : v; renderView(); break;
@@ -3097,7 +3102,7 @@ document.addEventListener('click', e => {
     case 'mode': ui.mode = v; state.settings.listMode = v; save(); renderView(); break;
     case 'theme': toggleTheme(); break;
     case 'set-theme': setTheme(v); break;
-    case 'forme': ui.forme = v; if (el.dataset.jour) LIFE.openSession(el.dataset.jour); nav('forme'); break;
+    case 'forme': ui.forme = v; if (el.dataset.recap) LIFE.openRecap(el.dataset.recap); nav('forme'); break;
     case 'home': if (HOMES[v]) { state.settings.home = v; save(); renderView(); } break;
     case 'collapse': state.settings.collapsed = !state.settings.collapsed; save(); renderSidebar(); icons(); break;
     case 'open-nav': setMobileNav(true); break;
@@ -4127,9 +4132,9 @@ const LIFE = (() => {
   function between(from, to) {
     const l = state.life, out = [], inside = d => !!d && d >= from && d <= to;
     birthdays(366).forEach(x => inside(x.date) && out.push({ d: x.date, icon: x.memory ? 'heart' : 'cake', tone: x.memory ? 'violet' : 'orange', t: esc(bdayTitle(x)), sub: x.age ? `${x.age} ans` : '', view: 'loisirs' }));
-    l.outings.forEach(o => !o.done && inside(o.d) && out.push({ d: o.d, icon: 'calendar-heart', tone: 'sky', t: esc(o.t || 'Sortie'), sub: esc(o.place || ''), view: 'loisirs' }));
-    l.salons.filter(activeSalon).forEach(s => inside(s.date) && out.push({ d: s.date, icon: 'store', tone: 'violet', t: esc(s.name || 'Salon'), sub: esc(s.place || ''), view: 'minitaku' }));
-    l.projects.forEach(p => inside(p.date) && out.push({ d: p.date, icon: 'rocket', tone: 'indigo', t: esc(p.title || 'Projet'), sub: '', view: 'projets' }));
+    l.outings.forEach(o => !o.done && inside(o.d) && out.push({ d: o.d, icon: 'calendar-heart', tone: 'sky', t: esc(o.t || 'Sortie'), sub: esc(o.place || ''), view: 'loisirs', recap: 'sortie-' + o.id }));
+    l.salons.filter(activeSalon).forEach(s => inside(s.date) && out.push({ d: s.date, icon: 'store', tone: 'violet', t: esc(s.name || 'Salon'), sub: esc(s.place || ''), view: 'minitaku', recap: 'salon-' + s.id }));
+    l.projects.forEach(p => inside(p.date) && out.push({ d: p.date, icon: 'rocket', tone: 'indigo', t: esc(p.title || 'Projet'), sub: '', view: 'projets', recap: 'projet-' + p.id }));
     return out;
   }
   const bdayTitle = x => (x.memory ? `Une pensée pour ${x.p.name}` : `Anniversaire ${/^[aeiou]/.test(norm(x.p.name).trim()) ? 'd’' : 'de '}${x.p.name}`);
@@ -4160,6 +4165,10 @@ const LIFE = (() => {
   /* ---------- Composants ---------- */
   const openSet = new Set();
   const keep = k => `data-keep="${esc(k)}" ${openSet.has(k) ? 'open' : ''}`;
+  /* Récap à ouvrir, depuis l'accueil par exemple : « sortie-<id> », « projet-<id> », « menu-2 »… Un seul par famille ; la page défile jusqu'au dernier nommé */
+  function openRecap(keys) {
+    for (const k of keys.split(' ')) { const family = k.slice(0, k.indexOf('-') + 1); for (const x of [...openSet]) if (x.startsWith(family)) openSet.delete(x); openSet.add(k); ui.recap = k; }
+  }
   /* Champ d'une ligne qui s'agrandit si le texte est long (téléphone) ; Entrée valide au lieu d'aller à la ligne */
   const txt = (path, v, attrs = '', cls = 'bare') => `<textarea rows="1" class="line ${cls}" data-life="${path}" enterkeyhint="done" ${attrs}>${esc(v)}</textarea>`;
   const inp = (path, v, attrs = '', cls = 'input') => `<input class="${cls}" data-life="${path}" value="${esc(v ?? '')}" ${attrs} />`;
@@ -4206,6 +4215,61 @@ const LIFE = (() => {
   }
   const notesBox = (path, v, k) => `<details class="mt-3 border-t border-slate-200/70 pt-3 dark:border-white/[0.06]" ${keep(k)}><summary class="flex min-w-0 cursor-pointer select-none items-center gap-2 text-xs font-semibold muted">${ic('notebook-pen', 'h-3.5 w-3.5 shrink-0')}<span class="shrink-0">Notes</span>${v.trim() ? `<span class="truncate font-normal">· ${esc(v.trim().split('\n')[0])}</span>` : ''}${ic('chevron-down', 'chev ml-auto h-3.5 w-3.5 shrink-0 transition')}</summary><textarea class="input mt-2 resize-y" rows="4" data-life="${path}" placeholder="Infos, contacts, références…">${esc(v)}</textarea></details>`;
 
+  /* ---------- Récap : un clic déplie ce qu'il faut savoir d'une sortie, d'un projet ou d'un salon (ses notes, les notes du carnet à son nom, ce qu'il reste à faire) ---------- */
+  const words = t => norm(t).match(/[a-z]{3,}/g) || [];
+  const within = (a, b) => a.length > 0 && a.every(x => b.includes(x));
+  /* Notes du carnet sur ce sujet : « Japon : valise » pour le projet « Voyage au Japon » (celles du coach ont leur page) */
+  const sheetsFor = title => { const w = words(title); return state.life.notes.filter(n => n.kind !== 'gift' && n.body.trim() && !/^coach\b/.test(norm(n.title)) && within(words(n.title.split(':')[0]), w)); };
+  /* Projet qui prépare une sortie : même nom (« Ski » et « Sortie ski »), et pas une autre date */
+  function projectOf(o) {
+    const w = words(o.t), ok = state.life.projects.filter(p => (!p.date || !o.d || p.date === o.d) && (within(w, words(p.title)) || within(words(p.title), w)));
+    return ok.find(p => p.date) || ok[0] || null;
+  }
+  /* Jour d'un programme de voyage : « J3 · Asakusa… », « Jour 3 : … », « J8 à J10 : … » */
+  const DAY_LINE = /^[\s•·*-]*j(?:our)?\s?(\d{1,2})(?:\s?(?:à|au|-|–)\s?j?(?:our)?\s?(\d{1,2}))?\s*[·:–—-]\s*(.+)$/i;
+  const linked = t => esc(t).replace(/https?:\/\/(?:(?!&(?:quot|lt|gt|#39);)\S)+/g, u => `<a class="break-all font-semibold text-indigo-600 underline dark:text-indigo-300" href="${u}" target="_blank" rel="noopener noreferrer">${u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a>`);
+  /* Une note à lire : titres en majuscules en gras, liens à cliquer, jours d'un voyage avec leur date si le départ est connu */
+  function recapText(text, start = '') {
+    const T = fmt(today()), date = n => fmt(addDays(parse(start), n - 1));
+    return `<div class="space-y-1 break-words text-sm leading-relaxed">${text.trim().split('\n').map(x => x.trim()).map(x => {
+      if (!x) return '<div class="h-1.5"></div>';
+      const m = DAY_LINE.exec(x);
+      if (m) return `<div class="-mx-1.5 flex items-start gap-2.5 rounded-lg px-1.5 py-0.5 ${start && T >= date(+m[1]) && T <= date(+(m[2] || m[1])) ? 'bg-indigo-500/10 ring-1 ring-inset ring-indigo-500/25" data-now="' : ''}"><span class="chip ${start ? 'min-w-[5.5rem]' : 'min-w-[2.5rem]'} shrink-0 justify-center tabular-nums">J${m[1]}${m[2] ? ` à ${m[2]}` : ''}${start ? ` · ${dfDay.format(parse(date(+m[1])))}` : ''}</span><span class="min-w-0">${linked(m[3])}</span></div>`;
+      const h = (/^[A-ZÀ-ÖØ-ÞŒ0-9][A-ZÀ-ÖØ-ÞŒ0-9'’ ,-]{2,}?(?=$| \(| :)/.exec(x) || [''])[0];
+      return `<div>${h ? `<b>${esc(h)}</b>` : ''}${linked(x.slice(h.length))}</div>`;
+    }).join('')}</div>`;
+  }
+  const sheetCard = (n, start = '') => `<details class="rounded-xl border border-slate-200/70 px-3 py-2.5 dark:border-white/[0.06]" ${keep('fiche-' + n.id)}><summary class="flex min-h-[28px] cursor-pointer select-none items-center gap-2 text-sm font-semibold">${ic('file-text', 'h-4 w-4 shrink-0 text-sky-500')}<span class="min-w-0 flex-1 truncate">${esc(cap(n.title.replace(/^[^:]*:\s*(?=\S)/, '').trim()) || 'Note')}</span>${ic('chevron-down', 'chev h-4 w-4 shrink-0 transition')}</summary><div class="mt-2">${recapText(n.body, start)}</div></details>`;
+  /* Étapes à lire et à cocher : les plus pressées d'abord, le reste replié */
+  function stepsRead(path, steps, n = 5) {
+    const left = steps.filter(x => !x.done).sort(byD), done = steps.filter(x => x.done), cut = left.length > n + 1 ? n : left.length;
+    const row = x => `<li class="flex min-h-[3rem] items-center gap-2"><div class="min-w-0 flex-1 py-1"><div class="text-[15px] font-medium leading-snug [overflow-wrap:anywhere] ${x.done ? 'fait' : ''}">${esc(x.t)}</div>${x.d && !x.done ? `<div class="text-[13px] ${REL_CLS[dueSt(x.d)] || 'muted'}">${cap(relD(x.d))}</div>` : ''}</div>${rond(`${path}.${x.id}.done`, x.done)}</li>`;
+    const list = a => `<ul class="groupe -mr-2.5">${a.map(row).join('')}</ul>`;
+    const more = (k, t, a) => (a.length ? `<details ${keep(k + path)}><summary class="flex min-h-[44px] cursor-pointer select-none items-center gap-1.5 text-sm font-bold text-indigo-600 dark:text-indigo-300">${t}${ic('chevron-down', 'chev h-4 w-4 transition')}</summary>${list(a)}</details>` : '');
+    return list(left.slice(0, cut)) + more('reste-', `Voir les ${left.length - cut} autres`, left.slice(cut)) + more('faites-', `${done.length} déjà faite${pl(done.length)}`, done);
+  }
+  function recapBody({ notes = '', steps = [], path = '', sheets = [], start = '' }) {
+    const left = steps.filter(x => !x.done).length;
+    return [
+      notes.trim() && recapText(notes, start),
+      sheets.length && `<div class="space-y-2">${sheets.map(n => sheetCard(n, start)).join('')}</div>`,
+      steps.length && `<div><p class="text-[13px] font-semibold muted">${left ? `Il reste ${left} étape${pl(left)}` : 'Tout est prêt'}</p>${stepsRead(path, steps)}</div>`,
+    ].filter(Boolean).join('<div class="h-4"></div>');
+  }
+  const recapEdit = (id, extra = '') => `<div class="mt-4 flex flex-wrap gap-2"><button type="button" class="btn btn-soft" data-life-edit="${id}">${ic('pencil')}Modifier</button>${extra}</div>`;
+  /* Le programme d'un voyage au jour n ; une ligne d'un seul jour l'emporte sur « J1 à J7 » */
+  const tripPlan = p => [...sheetsFor(p.title).map(n => [n.body, 'fiche-' + n.id]), [p.notes, '']]
+    .flatMap(([text, sheet]) => text.split('\n').map(x => DAY_LINE.exec(x.trim())).filter(Boolean).map(m => ({ a: +m[1], b: +(m[2] || m[1]), t: m[3], sheet })))
+    .sort((x, y) => x.b - x.a - (y.b - y.a));
+  /* Voyages en cours à cette date, avec le programme du jour (au moins le départ) ; une sortie notée au même nom le dit déjà */
+  function tripsOn(date) {
+    return state.life.projects.filter(p => p.type === 'voyage' && p.date && p.date <= date && daysBetween(parse(p.date), parse(date)) < 90).map(p => {
+      const n = daysBetween(parse(p.date), parse(date)) + 1, plan = tripPlan(p), day = plan.find(x => n >= x.a && n <= x.b);
+      if ((!day && n > 1) || state.life.outings.some(o => !o.done && o.d === date && projectOf(o) === p)) return null;
+      return { p, n, plan: plan.length > 0, t: day ? day.t : '', recap: ('projet-' + p.id + ' ' + (day ? day.sheet : '')).trim() };
+    }).filter(Boolean);
+  }
+
   /* ---------- Loisirs & proches ---------- */
   const REL_TONE = { ami: 'sky', famille: 'violet', collegue: 'amber', autre: 'teal', memoire: 'violet' };
   function personLine(p) {
@@ -4227,7 +4291,10 @@ const LIFE = (() => {
         ${field('Avec qui', inp(`outings.${o.id}.who`, o.who, 'placeholder="Avec qui ?" list="life-people"'))}${field('Lieu', inp(`outings.${o.id}.place`, o.place, 'placeholder="Où ?"'))}
       </div>${formFoot(`outings.${o.id}`, o.id)}</li>`;
     const sub = [o.d && cap(relD(o.d)), o.who && `avec ${esc(o.who)}`, o.place && esc(o.place)].filter(Boolean).join(' · ');
-    return `<li class="ligne">${o.d ? dayTile(parse(o.d), 'sky') : iconTile('calendar-heart', 'sky')}${lineBtn(o.id, `<span class="${o.done ? 'fait' : ''}">${esc(o.t || 'Sortie')}</span>`, sub ? cap(sub) : 'Date à choisir')}${rond(`outings.${o.id}.done`, o.done, 'Sortie faite')}</li>`;
+    const p = projectOf(o), body = recapBody({ ...(p ? { notes: p.notes, steps: p.steps, path: `projects.${p.id}.steps`, start: p.type === 'voyage' ? p.date : '' } : {}), sheets: sheetsFor(`${o.t} ${p ? p.title : ''}`) });
+    return `<li class="relative"><details ${keep('sortie-' + o.id)}><summary class="ligne cursor-pointer select-none hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03]" style="padding-right:3.25rem">${o.d ? dayTile(parse(o.d), 'sky') : iconTile('calendar-heart', 'sky')}<span class="min-w-0 flex-1 py-1.5"><span class="block text-[15px] font-semibold leading-snug [overflow-wrap:anywhere] ${o.done ? 'fait' : ''}">${esc(o.t || 'Sortie')}</span><span class="block text-[13px] leading-snug muted">${sub ? cap(sub) : 'Date à choisir'}</span></span>${ic('chevron-down', 'chev h-4 w-4 shrink-0 muted transition')}</summary>
+      <div class="px-4 pb-4 pt-1">${o.d ? `<p class="mb-3 text-sm font-semibold">${cap(dfDayLong.format(parse(o.d)))}</p>` : ''}${body || '<p class="text-sm muted">Pas encore de détail : crée un projet ou une note du carnet au même nom, son programme s’affichera ici.</p>'}${recapEdit(o.id, p ? `<button type="button" class="btn btn-ghost" data-action="nav" data-view="projets" data-recap="projet-${p.id}">${ic('rocket')}Ouvrir le projet</button>` : '')}</div>
+    </details><div class="absolute right-1 top-1">${rond(`outings.${o.id}.done`, o.done, 'Sortie faite')}</div></li>`;
   }
   function bdaySection() {
     const l = state.life, up = birthdays(60), withDate = l.people.filter(p => p.birth).length;
@@ -4294,15 +4361,23 @@ const LIFE = (() => {
         plugins: { legend: { display: false }, tooltip: { ...tooltipStyle(), callbacks: { label: i => ` ${i.dataset.label} : ${nf1.format(i.raw)} kg` } } } },
     }));
   }
+  /* Paragraphes d'une note du carnet, et celui dont la première ligne ressemble le plus à ce nom (le jour départage) */
+  const blocksOf = re => { const note = state.life.notes.find(n => re.test(norm(n.title))); return (note ? note.body : '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => { const [h, ...r] = b.split('\n'); return { h, text: r.join('\n').trim(), w: words(h) }; }); };
+  function bestBlock(blocks, name, day = '') {
+    const want = words(name), score = b => want.filter(x => b.w.includes(x)).length + (day && b.w.includes(day) ? 0.5 : 0), best = [...blocks].sort((a, b) => score(b) - score(a))[0];
+    return best && Math.floor(score(best)) * 2 > want.length ? best : null;
+  }
+  /* Récap d'un plat : sa recette dans la note « Coach : recettes », sinon ses ingrédients */
+  function recipeOf(name) {
+    const b = bestBlock(blocksOf(/^coach\b.*recette/).filter(x => x.text), name), ing = ingOf(name);
+    return b ? { info: (/\(([^)]+)\)/.exec(b.h) || ['', ''])[1], text: b.text } : ing ? { info: 'ingrédients', text: ing } : null;
+  }
   /* Récap d'une séance, tiré de la note « Coach : séances » : le paragraphe dont la première ligne ressemble le plus au nom de la séance.
      Si elle se fait en tours, on y joint la ligne du paragraphe « Par tour » qui vaut à cette date. */
   const BULLET = /^\s*[•\-*]\s*/;
   function sessionOf(title, date) {
-    const words = t => norm(t).match(/[a-z]{3,}/g) || [], note = state.life.notes.find(n => /^coach\b.*seance/.test(norm(n.title)));
-    const want = words(title), blocks = (note ? note.body : '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => { const [h, ...r] = b.split('\n'); return { h, text: r.join('\n').trim(), w: words(h) }; });
-    const day = DAYS[(parse(date).getDay() + 6) % 7].toLowerCase(), score = b => want.filter(x => b.w.includes(x)).length + (b.w.includes(day) ? 0.5 : 0);
-    const best = [...blocks].sort((a, b) => score(b) - score(a))[0];
-    if (!best || Math.floor(score(best)) * 2 <= want.length) return null;
+    const blocks = blocksOf(/^coach\b.*seance/), best = bestBlock(blocks, title, DAYS[(parse(date).getDay() + 6) % 7].toLowerCase());
+    if (!best) return null;
     const all = words(best.h + ' ' + best.text), turn = blocks.find(b => b !== best && /^[^a-z]*par tours?\b/.test(norm(b.h))), lines = turn ? repsLines(turn.text, date) : [], first = lines.find(l => l.from);
     const out = { text: best.text || best.h, when: '', reps: [], start: first ? first.from : '' }, line = all.some(x => /^tours?$/.test(x)) && repsLine(lines, date);
     if (line) {
@@ -4477,13 +4552,12 @@ const LIFE = (() => {
         return `<details class="rounded-xl border border-slate-200/70 dark:border-white/[0.07]" ${next && g.steps.includes(next) ? 'open' : ''}><summary class="flex min-h-[44px] cursor-pointer select-none items-center gap-2 px-3 text-sm font-bold">${all ? ic('circle-check', 'h-4 w-4 shrink-0 text-emerald-500') : ''}<span class="min-w-0 flex-1 [overflow-wrap:anywhere] ${all ? 'muted' : ''}">${esc(g.label)}</span><span class="shrink-0 text-xs font-medium tabular-nums muted">${d}/${g.steps.length}</span>${ic('chevron-down', 'chev h-4 w-4 shrink-0 transition')}</summary><ul class="space-y-0.5 pb-1">${g.steps.map(x => stepRow(e, x, x === next)).join('')}</ul></details>`;
       }).join('')}</div>`;
   }
-  const openSession = i => { for (let j = 0; j < 7; j++) openSet.delete('seance-' + j); openSet.add('seance-' + i); };
   /* Fiches du coach : les notes du carnet dont le titre commence par « Coach » */
   function sheetsPanel() {
     const sheets = state.life.notes.filter(n => /^coach\b/.test(norm(n.title)));
     if (!sheets.length) return '';
     return `<section class="card min-w-0 p-5">${panelHead('clipboard-list', 'sky', 'Fiches du coach', 'Séances, recettes et organisation', linkBtn('data-action="nav" data-view="carnet"', 'Modifier'))}
-        <div class="space-y-2">${sheets.map(n => `<details class="rounded-xl border border-slate-200/70 px-3 py-2.5 dark:border-white/[0.06]" ${keep('fiche-' + n.id)}><summary class="flex cursor-pointer select-none items-center gap-2 text-sm font-semibold">${ic('file-text', 'h-4 w-4 shrink-0 text-sky-500')}<span class="min-w-0 flex-1 truncate">${esc(cap(n.title.replace(/^coach\s*:?\s*/i, '')) || 'Coach')}</span>${ic('chevron-down', 'chev h-4 w-4 shrink-0 transition')}</summary><div class="mt-2 whitespace-pre-line break-words text-sm leading-relaxed">${esc(n.body)}</div></details>`).join('')}</div>
+        <div class="space-y-2">${sheets.map(n => sheetCard(n)).join('')}</div>
       </section>`;
   }
   const FORME_TABS = { jour: 'Aujourd’hui', seances: 'Séances', menus: 'Menus', poids: 'Poids' };
@@ -4493,12 +4567,12 @@ const LIFE = (() => {
     const l = state.life, sp = l.sport, ti = todayIdx(), st = sportStats(), d = sp.days[ti], [midi, soir] = mealsOf(fmt(today()));
     const now = sessionFor(fmt(today())), go = now && now.list.length && !d.done ? (now.ok.size ? `Reprendre la séance (${now.ok.size}/${now.list.length})` : 'Commencer la séance') : '';
     const target = st.goal || st.planned, goals = [num(l.coach.kcal) && `${nfInt.format(num(l.coach.kcal))} kcal`, num(l.coach.prot) && `${nfInt.format(num(l.coach.prot))} g de protéines`].filter(Boolean).join(' · ');
-    const meal = (icon, label, t) => `<li class="ligne pr-3" data-action="forme" data-value="menus" tabindex="0">${iconTile(icon, 'orange')}<div class="min-w-0 flex-1"><div class="text-[13px] leading-snug muted">${label}</div>${lineTitle(t ? esc(t) : '<span class="font-medium muted">Pas encore choisi</span>')}</div></li>`;
+    const meal = (icon, label, t) => `<li class="ligne pr-3" ${toForme('menus', ti)}>${iconTile(icon, 'orange')}<div class="min-w-0 flex-1"><div class="text-[13px] leading-snug muted">${label}</div>${lineTitle(t ? esc(t) : '<span class="font-medium muted">Pas encore choisi</span>')}</div></li>`;
     const shop = l.shopping.filter(i => !i.done).length;
     return `<div class="grid items-start gap-x-6 xl:grid-cols-2"><div class="min-w-0">
       <section class="card mb-5 p-4 sm:p-5">
-        <div class="flex items-center gap-3">${iconTile(d.a.trim() ? 'dumbbell' : 'sofa', d.a.trim() ? 'emerald' : 'indigo')}<div class="min-w-0 flex-1"><p class="text-[13px] leading-snug muted">Séance du jour</p><h2 class="text-xl font-extrabold leading-snug [overflow-wrap:anywhere] ${d.done ? 'fait' : ''}">${d.a.trim() ? esc(d.a) : 'Repos'}</h2>${d.a.trim() && num(d.min) ? `<p class="text-sm muted">${num(d.min)} minutes</p>` : ''}</div>${d.a.trim() ? rond(`sport.days.${ti}.done`, d.done, 'Séance faite') : ''}</div>
-        ${go ? `<button type="button" class="btn btn-primary mt-4 min-h-[48px] w-full" data-action="forme" data-value="seances" data-jour="${ti}">${ic('play')}${go}</button>` : ''}
+        <div class="flex items-center gap-3">${iconTile(d.a.trim() ? 'dumbbell' : 'sofa', d.a.trim() ? 'emerald' : 'indigo')}<div class="min-w-0 flex-1 ${d.a.trim() ? 'cursor-pointer' : ''}" ${d.a.trim() ? toForme('seances', ti) : ''}><p class="text-[13px] leading-snug muted">Séance du jour</p><h2 class="text-xl font-extrabold leading-snug [overflow-wrap:anywhere] ${d.done ? 'fait' : ''}">${d.a.trim() ? esc(d.a) : 'Repos'}</h2>${d.a.trim() && num(d.min) ? `<p class="text-sm muted">${num(d.min)} minutes</p>` : ''}</div>${d.a.trim() ? rond(`sport.days.${ti}.done`, d.done, 'Séance faite') : ''}</div>
+        ${go ? `<button type="button" class="btn btn-primary mt-4 min-h-[48px] w-full" data-action="forme" data-value="seances" data-recap="seance-${ti}">${ic('play')}${go}</button>` : ''}
         <div class="mt-4 grid grid-cols-7 gap-1">${sp.days.map((x, i) => `<div class="text-center" title="${esc(x.a.trim() || 'Repos')}"><span class="text-xs font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[i].slice(0, 3)}.</span><span class="mx-auto mt-1 grid h-9 w-9 place-items-center rounded-full ${x.done && x.a.trim() ? 'bg-emerald-500 text-white' : x.a.trim() ? 'border-2 border-emerald-500/60' : 'bg-slate-900/[0.05] dark:bg-white/[0.06]'}">${x.done && x.a.trim() ? ic('check') : ''}</span></div>`).join('')}</div>
         <p class="mt-3 text-sm font-semibold">${target ? `${st.done} séance${pl(st.done)} sur ${target} cette semaine` : 'Aucune séance prévue cette semaine'}</p>
       </section>
@@ -4539,13 +4613,14 @@ const LIFE = (() => {
     const l = state.life, ti = todayIdx(), dishes = weekDishes();
     const mon = parse(weekKey());
     const dish = (i, k, icon, color, label, v) => `<label class="flex min-w-0 items-center gap-1 rounded-xl sm:bg-slate-900/[0.03] sm:pl-2.5 sm:dark:bg-white/[0.04]"><span class="grid w-6 shrink-0 place-items-center ${color}" title="${label}">${ic(icon)}</span>${txt(`meals.${i}.${k}`, v, `placeholder="À prévoir" aria-label="${label}, ${DAYS[i].toLowerCase()}"`, 'bare font-medium sm:py-2.5')}</label>`;
-    /* Un jour : sa date à gauche ; midi au-dessus du soir sur téléphone, côte à côte sur grand écran */
-    const mealRow = (m, i) => `<li class="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-3 px-3 py-2 sm:px-4 ${i === ti ? 'bg-indigo-500/[0.08]' : ''}" ${i === ti ? 'aria-current="date"' : ''}>
+    const recipe = (label, t) => { const r = t && recipeOf(t); return t ? `<div><p class="text-sm font-semibold">${label} : ${esc(t)}${r && r.info ? `<span class="font-normal muted"> · ${esc(r.info)}</span>` : ''}</p><p class="mt-0.5 whitespace-pre-line break-words text-sm leading-relaxed ${r ? '' : 'muted'}">${r ? esc(r.text) : 'Pas de recette notée.'}</p></div>` : ''; };
+    /* Un jour : sa date à gauche ; midi au-dessus du soir sur téléphone, côte à côte sur grand écran ; la flèche déplie les recettes */
+    const mealRow = (m, i) => { const k = 'menu-' + i, recipes = recipe('Midi', m.midi.trim()) + recipe('Soir', m.soir.trim()), open = openSet.has(k); return `<li class="px-3 py-2 sm:px-4 ${i === ti ? 'bg-indigo-500/[0.08]' : ''}" data-keep="${k}" ${i === ti ? 'aria-current="date"' : ''}><div class="grid grid-cols-[2.75rem_minmax(0,1fr)_2.25rem] items-center gap-3">
         <span class="grid h-12 place-content-center rounded-xl text-center ${i === ti ? 'bg-indigo-500 text-on' : 'bg-slate-900/[0.05] dark:bg-white/[0.06]'}"><span class="block text-xs font-semibold leading-none ${i === ti ? '' : 'muted'}">${DAYS[i].slice(0, 3)}.</span><b class="mt-1 block text-base font-extrabold leading-none tabular-nums">${addDays(mon, i).getDate()}</b></span>
         <div class="grid min-w-0 gap-x-2 sm:grid-cols-2">${dish(i, 'midi', 'sun', 'text-amber-500 dark:text-amber-400', 'Midi', m.midi)}${dish(i, 'soir', 'moon', 'text-indigo-500 dark:text-indigo-300', 'Soir', m.soir)}</div>
-      </li>`;
+        ${recipes ? `<button type="button" class="icon-btn h-11" data-life-open="${k}" aria-expanded="${open}" title="Recettes du jour" aria-label="Recettes, ${DAYS[i].toLowerCase()}">${ic(open ? 'chevron-up' : 'chevron-down')}</button>` : ''}</div>${recipes && open ? `<div class="space-y-3 py-2 sm:pl-14">${recipes}</div>` : ''}</li>`; };
     return `<div class="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <section class="card min-w-0 p-4 sm:p-5">${panelHead('utensils', 'orange', 'Menus de la semaine', 'Touche un plat pour le changer', l.meals.some(m => m.midi || m.soir) ? `<button type="button" class="btn btn-ghost shrink-0 px-2.5 py-1.5 text-xs" data-life-clear="meals" aria-label="Vider les menus">${ic('eraser', 'h-3.5 w-3.5')}<span class="hidden sm:inline">Vider</span></button>` : '')}
+      <section class="card min-w-0 p-4 sm:p-5">${panelHead('utensils', 'orange', 'Menus de la semaine', 'Touche un plat pour le changer, la flèche pour les recettes', l.meals.some(m => m.midi || m.soir) ? `<button type="button" class="btn btn-ghost shrink-0 px-2.5 py-1.5 text-xs" data-life-clear="meals" aria-label="Vider les menus">${ic('eraser', 'h-3.5 w-3.5')}<span class="hidden sm:inline">Vider</span></button>` : '')}
         <ul class="groupe -mx-4 border-y border-slate-200/70 sm:-mx-5 dark:border-white/[0.06]">${l.meals.map(mealRow).join('')}</ul>
         ${dishes.length ? `<div class="mt-4"><button type="button" class="btn btn-soft min-h-[48px] w-full" data-life-shop="menus">${ic('list-plus')}Ajouter les ingrédients aux courses</button></div>
         <details class="mt-3" ${keep('dishes')}><summary class="flex min-h-[40px] cursor-pointer select-none items-center gap-2 text-xs font-semibold muted">${ic('carrot', 'h-3.5 w-3.5')}Ingrédients des plats (${dishes.filter(ingOf).length}/${dishes.length} renseignés)${ic('chevron-down', 'chev h-3.5 w-3.5 transition')}</summary>
@@ -4594,14 +4669,15 @@ const LIFE = (() => {
   function projectCard(p) {
     const pt = PTYPES[p.type], total = p.steps.length, done = p.steps.filter(s => s.done).length, finished = total > 0 && done === total;
     if (!editing.has(p.id)) {
-      const next = p.steps.filter(s => !s.done).sort(byD)[0], late = overdue(p.steps);
-      return `<section class="card min-w-0 p-4 sm:p-5">
+      const next = p.steps.filter(s => !s.done).sort(byD)[0], late = overdue(p.steps), k = 'projet-' + p.id, open = openSet.has(k);
+      const body = open ? recapBody({ notes: p.notes, steps: p.steps, path: `projects.${p.id}.steps`, sheets: sheetsFor(p.title), start: p.type === 'voyage' ? p.date : '' }) : '';
+      return `<section class="card min-w-0 p-4 sm:p-5" data-keep="${k}">
         <div class="flex items-start gap-3">${iconTile(pt.icon, pt.tone)}
-          <button type="button" class="min-w-0 flex-1 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60" data-life-edit="${p.id}" title="Ouvrir le projet"><span class="block text-lg font-bold leading-snug [overflow-wrap:anywhere]">${esc(p.title || 'Projet sans nom')}</span><span class="block text-[13px] leading-snug muted">${esc(pt.l)}${p.date && !finished ? ` · ${relD(p.date)}` : ''}</span></button>
+          <button type="button" class="min-w-0 flex-1 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60" data-life-open="${k}" aria-expanded="${open}" title="${open ? 'Replier' : 'Ouvrir le projet'}"><span class="block text-lg font-bold leading-snug [overflow-wrap:anywhere]">${esc(p.title || 'Projet sans nom')}</span><span class="block text-[13px] leading-snug muted">${esc(pt.l)}${p.date && !finished ? ` · ${relD(p.date)}` : ''}</span></button>
           ${finished ? pillOf('ok', 'Terminé') : late ? pillOf('late', `${late} en retard`) : ''}</div>
         <div class="mt-4 flex items-center gap-3">${bar(total ? done / total : 0, finished ? 'bg-emerald-500' : 'bg-indigo-500')}<span class="shrink-0 text-[13px] font-semibold tabular-nums">${done} sur ${total}</span></div>
-        ${next ? `<div class="mt-3 flex items-center gap-1 rounded-2xl bg-slate-900/[0.04] pl-4 dark:bg-white/[0.05]"><div class="min-w-0 flex-1 py-2.5"><p class="text-[13px] leading-snug muted">Prochaine étape${next.d ? ` · <span class="${REL_CLS[dueSt(next.d)] || ''}">${relD(next.d)}</span>` : ''}</p><p class="mt-0.5 text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">${esc(next.t)}</p></div>${rond(`projects.${p.id}.steps.${next.id}.done`, false)}</div>` : ''}
-        <button type="button" class="-mb-2 mt-1 flex min-h-[44px] w-full items-center justify-center gap-1 text-sm font-bold text-indigo-600 dark:text-indigo-300" data-life-edit="${p.id}">Étapes et notes${ic('chevron-down')}</button>
+        ${open ? `<div class="mt-4 border-t border-slate-200/70 pt-4 dark:border-white/[0.06]">${body || '<p class="text-sm muted">Pas encore de notes ni d’étapes.</p>'}${recapEdit(p.id)}</div>` : next ? `<div class="mt-3 flex items-center gap-1 rounded-2xl bg-slate-900/[0.04] pl-4 dark:bg-white/[0.05]"><div class="min-w-0 flex-1 py-2.5"><p class="text-[13px] leading-snug muted">Prochaine étape${next.d ? ` · <span class="${REL_CLS[dueSt(next.d)] || ''}">${relD(next.d)}</span>` : ''}</p><p class="mt-0.5 text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">${esc(next.t)}</p></div>${rond(`projects.${p.id}.steps.${next.id}.done`, false)}</div>` : ''}
+        <button type="button" class="-mb-2 mt-1 flex min-h-[44px] w-full items-center justify-center gap-1 text-sm font-bold text-indigo-600 dark:text-indigo-300" data-life-open="${k}" aria-expanded="${open}">${open ? `Replier${ic('chevron-up')}` : `Étapes et notes${ic('chevron-down')}`}</button>
       </section>`;
     }
     const contracts = p.type === 'demarches' || p.type === 'demenagement' ? liveItems().filter(i => i.cat === 'assurance' || i.cat === 'abonnement').length : 0;
@@ -4613,7 +4689,7 @@ const LIFE = (() => {
         </div>
         <button type="button" class="icon-btn" data-life-edit="${p.id}" title="Replier" aria-label="Replier le projet">${ic('chevron-up', 'h-5 w-5')}</button>
       </div>
-      <div class="mt-3 grid gap-3 sm:grid-cols-2">${field('Échéance', dateIn(`projects.${p.id}.date`, p.date, 'Échéance'))}</div>
+      <div class="mt-3 grid gap-3 sm:grid-cols-2">${field(p.type === 'voyage' ? 'Départ' : 'Échéance', dateIn(`projects.${p.id}.date`, p.date, p.type === 'voyage' ? 'Départ' : 'Échéance'))}</div>
       <div class="mt-4 flex items-center gap-3 text-xs muted">${bar(total ? done / total : 0, finished ? 'bg-emerald-500' : 'bg-indigo-500')}<span class="shrink-0 tabular-nums">${done}/${total} étape${pl(total)}</span></div>
       <div class="mt-3 flex-1">${checklist(`projects.${p.id}.steps`, p.steps, { dates: true, ph: 'Ajouter une étape…', doneLabel: 'Étapes faites' })}</div>
       ${contracts ? `<div class="mt-3 flex items-center justify-between gap-2 rounded-xl bg-violet-500/[0.07] px-3 py-2 text-xs"><span class="muted">${contracts} assurance${pl(contracts)} et abonnement${pl(contracts)} suivi${pl(contracts)} dans le hub</span>${linkBtn('data-action="nav" data-view="contrats"', 'Voir')}</div>` : ''}
@@ -4651,18 +4727,18 @@ const LIFE = (() => {
   }
   /* Le prochain salon, en grand : où il en est et ce qu'il reste à préparer */
   function salonTicket(s) {
-    const total = s.steps.length, left = s.steps.filter(x => !x.done).sort(byD), at = SSTEPS.findIndex(x => x[0] === s.status);
-    return `<section class="card min-w-0 overflow-hidden">
+    const total = s.steps.length, left = s.steps.filter(x => !x.done), at = SSTEPS.findIndex(x => x[0] === s.status);
+    return `<section class="card min-w-0 overflow-hidden" data-keep="salon-${s.id}">
       <div class="bg-pink-500/[0.12] p-4 sm:p-5">
         <div class="flex items-start gap-3"><div class="min-w-0 flex-1"><p class="text-sm font-bold text-pink-700 dark:text-pink-300">Prochain salon, ${relD(s.date)}</p><h2 class="mt-1 text-2xl font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere]">${esc(s.name || 'Salon')}</h2><p class="mt-1 text-sm font-medium muted">${salonDates(s)}${s.place ? ` · ${esc(s.place)}` : ''}</p></div><button type="button" class="icon-btn h-11 w-11" data-life-edit="${s.id}" title="Modifier" aria-label="Modifier le salon">${ic('pencil', 'h-5 w-5')}</button></div>
         <div class="mt-4 grid grid-cols-4 gap-1.5">${SSTEPS.map(([, l], i) => `<div><div class="h-2 rounded-full ${i <= at ? 'bg-pink-500' : 'bg-slate-900/10 dark:bg-white/15'}"></div><p class="mt-1.5 truncate text-xs font-semibold ${i === at ? '' : 'muted'}">${l}</p></div>`).join('')}</div>
       </div>
-      <div class="p-4 pb-2 sm:px-5"><div class="flex items-center gap-3"><span class="text-[15px] font-bold">Préparatifs</span>${bar(total ? (total - left.length) / total : 0, left.length ? 'bg-pink-500' : 'bg-emerald-500')}<span class="shrink-0 text-[13px] font-semibold tabular-nums">${total - left.length} sur ${total}</span></div>
-        ${left.length ? `<ul class="groupe -mr-2.5 mt-1.5">${left.slice(0, 4).map(x => `<li class="flex min-h-[3rem] items-center gap-2"><div class="min-w-0 flex-1 py-1"><div class="text-[15px] font-medium leading-snug [overflow-wrap:anywhere]">${esc(x.t)}</div>${x.d ? `<div class="text-[13px] ${REL_CLS[dueSt(x.d)] || 'muted'}">${cap(relD(x.d))}</div>` : ''}</div>${rond(`salons.${s.id}.steps.${x.id}.done`, false)}</li>`).join('')}</ul>` : '<p class="mt-2 text-sm muted">Tout est prêt.</p>'}
-        <button type="button" class="flex min-h-[44px] w-full items-center justify-center gap-1 text-sm font-bold text-indigo-600 dark:text-indigo-300" data-life-edit="${s.id}">${left.length > 4 ? `Voir les ${left.length} préparatifs` : 'Tout voir'}${ic('chevron-down')}</button></div>
+      <div class="p-4 sm:px-5">${s.notes.trim() ? `${recapText(s.notes)}<div class="h-4"></div>` : ''}<div class="flex items-center gap-3"><span class="text-[15px] font-bold">Préparatifs</span>${bar(total ? (total - left.length) / total : 0, left.length ? 'bg-pink-500' : 'bg-emerald-500')}<span class="shrink-0 text-[13px] font-semibold tabular-nums">${total - left.length} sur ${total}</span></div>
+        <div class="mt-1.5">${stepsRead(`salons.${s.id}.steps`, s.steps, 4)}</div>${left.length ? '' : '<p class="mt-2 text-sm muted">Tout est prêt.</p>'}</div>
     </section>`;
   }
-  const salonCard = s => (editing.has(s.id) ? salonForm(s) : `<ul class="card overflow-hidden"><li class="ligne pr-3">${s.date ? dayTile(parse(s.date), 'violet') : iconTile('store', 'violet')}${lineBtn(s.id, esc(s.name || 'Salon'), [s.date && activeSalon(s) ? cap(relD(s.date)) : s.date ? fmtDate(s.date) : 'Date à noter', s.place && esc(s.place)].filter(Boolean).join(' · '))}${pillOf(SST[s.status].st, (SSTEPS.find(x => x[0] === s.status) || [0, 'Annulé'])[1])}</li></ul>`);
+  const salonCard = s => (editing.has(s.id) ? salonForm(s) : `<details class="card overflow-hidden" ${keep('salon-' + s.id)}><summary class="ligne cursor-pointer select-none hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03]" style="padding-right:.75rem">${s.date ? dayTile(parse(s.date), 'violet') : iconTile('store', 'violet')}<span class="min-w-0 flex-1 py-1.5"><span class="block text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">${esc(s.name || 'Salon')}</span><span class="block text-[13px] leading-snug muted">${[s.date && activeSalon(s) ? cap(relD(s.date)) : s.date ? fmtDate(s.date) : 'Date à noter', s.place && esc(s.place)].filter(Boolean).join(' · ')}</span></span>${pillOf(SST[s.status].st, (SSTEPS.find(x => x[0] === s.status) || [0, 'Annulé'])[1])}${ic('chevron-down', 'chev h-4 w-4 shrink-0 muted transition')}</summary>
+      <div class="px-4 pb-4 pt-1"><p class="mb-3 text-sm font-semibold">${salonDates(s)}</p>${recapBody({ notes: s.notes, steps: s.steps, path: `salons.${s.id}.steps`, sheets: sheetsFor(s.name) })}${recapEdit(s.id)}</div></details>`);
   function viewMinitaku() {
     const l = state.life;
     const isUp = s => activeSalon(s) && (!s.date || daysUntil(s.end || s.date) >= 0);
@@ -4751,8 +4827,9 @@ const LIFE = (() => {
   const evSub = e => (e.it ? [e.it.time && hourText(e.it.time), e.it.asset && esc(e.it.asset), kmLead(e.it) && relLabel(e.it)].filter(Boolean).join(' · ') : e.sub || '');
   const evTitle = e => (e.it ? esc(e.it.title) : e.t);
   const evAttrs = e => (e.it ? `data-swipe data-action="edit" data-id="${e.it.id}" tabindex="0"` : e.attrs || '');
-  const toView = v => `data-action="nav" data-view="${v}" tabindex="0"`, toForme = (v, i) => `data-action="forme" data-value="${v}" ${i >= 0 ? `data-jour="${i}"` : ''} tabindex="0"`;
-  const stepEv = x => ({ icon: x.view === 'minitaku' ? 'store' : 'rocket', tone: x.view === 'minitaku' ? 'violet' : 'indigo', t: esc(x.i.t), sub: esc(x.src), attrs: toView(x.view), right: s => rond(`${x.path}.done`, false, 'Fait', s) });
+  const toView = (v, recap) => `data-action="nav" data-view="${v}" ${recap ? `data-recap="${esc(recap)}"` : ''} tabindex="0"`, toForme = (v, i) => `data-action="forme" data-value="${v}" ${i >= 0 ? `data-recap="${v === 'menus' ? 'menu' : 'seance'}-${i}"` : ''} tabindex="0"`;
+  const stepRecap = path => { const [list, id] = path.split('.'); return list === 'projects' ? 'projet-' + id : list === 'salons' ? 'salon-' + id : ''; };
+  const stepEv = x => ({ icon: x.view === 'minitaku' ? 'store' : 'rocket', tone: x.view === 'minitaku' ? 'violet' : 'indigo', t: esc(x.i.t), sub: esc(x.src), attrs: toView(x.view, stepRecap(x.path)), right: s => rond(`${x.path}.done`, false, 'Fait', s) });
   const sportEv = (i, off) => { const d = state.life.sport.days[i]; return { icon: 'dumbbell', tone: 'emerald', t: esc(d.a), sub: num(d.min) ? `${num(d.min)} min` : '', done: !off && d.done, attrs: toForme('seances', i), right: s => (off ? '' : rond(`sport.days.${i}.done`, d.done, 'Séance faite', s)) }; };
   const mealsOf = date => { const m = state.life.meals[(parse(date).getDay() + 6) % 7]; return [m.midi.trim(), m.soir.trim()]; };
   const dayIdx = date => (parse(date).getDay() + 6) % 7;
@@ -4760,9 +4837,10 @@ const LIFE = (() => {
   function dayEvents(d, off) {
     const l = state.life, si = dayIdx(d.date);
     return [
-      ...d.salons.map(s => ({ icon: 'store', tone: 'violet', t: esc(s.name || 'Salon'), sub: [s.place && esc(s.place), s.end && s.end !== s.date && `du ${dfDay.format(parse(s.date))} au ${dfDay.format(parse(s.end))}`].filter(Boolean).join(' · '), attrs: toView('minitaku') })),
+      ...d.salons.map(s => ({ icon: 'store', tone: 'violet', t: esc(s.name || 'Salon'), sub: [s.place && esc(s.place), s.end && s.end !== s.date && `du ${dfDay.format(parse(s.date))} au ${dfDay.format(parse(s.end))}`].filter(Boolean).join(' · '), attrs: toView('minitaku', 'salon-' + s.id) })),
       ...d.bdays.map(x => ({ icon: x.memory ? 'heart' : 'cake', tone: x.memory ? 'violet' : 'orange', t: esc(bdayTitle(x)), sub: [x.age && `${x.age} ans`, x.gifts.length && `${x.gifts.length} idée${pl(x.gifts.length)} cadeau`].filter(Boolean).join(' · '), attrs: toView('loisirs') })),
-      ...d.outings.map(o => ({ icon: 'calendar-heart', tone: 'sky', t: esc(o.t || 'Sortie'), sub: [o.who && `Avec ${o.who}`, o.place].filter(Boolean).map(esc).join(' · '), attrs: toView('loisirs') })),
+      ...d.outings.map(o => ({ icon: 'calendar-heart', tone: 'sky', t: esc(o.t || 'Sortie'), sub: [o.who && `Avec ${o.who}`, o.place].filter(Boolean).map(esc).join(' · '), attrs: toView('loisirs', 'sortie-' + o.id) })),
+      ...tripsOn(d.date).map(x => ({ icon: 'plane', tone: 'sky', t: `${esc(x.p.title.replace(/\s*\([^)]*\)\s*$/, '') || 'Voyage')}${x.plan ? ` : jour ${x.n}` : ''}`, sub: esc(x.t.length > 110 ? x.t.slice(0, 108).trim() + '…' : x.t), attrs: toView('projets', x.recap) })),
       ...d.cancels.map(x => ({ icon: 'calendar-x', tone: 'amber', t: `Dernier jour pour résilier : ${esc(x.it.title)}`, sub: `Sinon reconduit le ${fmtDate(x.ci.term)}`, attrs: `data-action="edit" data-id="${x.it.id}" tabindex="0"` })),
       ...d.items.map(it => ({ it })),
       ...d.steps.map(stepEv),
@@ -4771,7 +4849,7 @@ const LIFE = (() => {
   }
   const evLine = e => e.it ? lineItem(e.it, { sub: e.sub ?? `<span class="muted">${evSub(e)}</span>` })
     : `<li class="ligne ${e.right ? '' : 'pr-3'}" ${evAttrs(e)}><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES[e.tone]}">${ic(e.icon)}</span><div class="min-w-0 flex-1">${lineTitle(`<span class="${e.done ? 'fait' : ''}">${e.t}</span>`)}${e.sub ? `<div class="text-[13px] leading-snug muted">${e.sub}</div>` : ''}</div>${e.right ? e.right('') : ''}</li>`;
-  const mealEv = date => { const [m, s] = mealsOf(date); return m || s ? { icon: 'utensils', tone: 'orange', t: [m, s].filter(Boolean).map(esc).join(', puis '), sub: m && s ? 'Menus de midi et du soir' : m ? 'Menu de midi' : 'Menu du soir', attrs: toForme('menus') } : null; };
+  const mealEv = date => { const [m, s] = mealsOf(date); return m || s ? { icon: 'utensils', tone: 'orange', t: [m, s].filter(Boolean).map(esc).join(', puis '), sub: m && s ? 'Menus de midi et du soir' : m ? 'Menu de midi' : 'Menu du soir', attrs: toForme('menus', dayIdx(date)) } : null; };
   const lateEvs = w => [...w.late.items.map(it => ({ it, sub: `<span class="${REL_CLS.late}">${relLabel(it)}</span>${it.asset ? `<span class="muted"> · ${esc(it.asset)}</span>` : ''}` })), ...w.late.steps.map(x => ({ ...stepEv(x), sub: `<span class="${REL_CLS.late}">En retard de ${humanDur(-daysUntil(x.i.d))}</span> · ${esc(x.src)}` }))];
   const dayName = date => { const n = daysUntil(date); return n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : `${DAYS[dayIdx(date)]} ${parse(date).getDate()}`; };
   /* Ce qui a été fait dans la semaine : échéances validées et séances cochées */
@@ -4812,7 +4890,7 @@ const LIFE = (() => {
     const block = e => { const col = evCol(e), r = e.it ? roundDone(e.it) : e.right ? e.right('') : ''; return `<li class="relative flex min-h-[2.9rem] cursor-pointer items-center gap-2.5 rounded-xl py-0.5 pl-3 ${r ? 'pr-0.5' : 'pr-3'} transition hover:brightness-110" style="background:${hexA(col, 0.12)}" ${evAttrs(e)}><span style="color:${col}">${ic(evIcon(e), 'h-[18px] w-[18px]')}</span><div class="min-w-0 flex-1 py-1">${lineTitle(`<span class="${e.done ? 'fait' : ''}">${evTitle(e)}</span>`)}${evSub(e) ? `<div class="text-[13px] leading-snug muted">${evSub(e)}</div>` : ''}</div>${r}</li>`; };
     const days = c.w.days.map(d => {
       const now = d.date === c.T, evs = dayEvents(d, c.off), [m, s] = c.off ? ['', ''] : mealsOf(d.date);
-      return `<section class="mb-5 grid grid-cols-[3rem_minmax(0,1fr)] gap-3"><div class="flex flex-col items-center gap-0.5 pt-0.5"><span class="text-[13px] font-semibold ${now ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[dayIdx(d.date)].slice(0, 3)}.</span><span class="grid h-11 w-11 place-items-center rounded-2xl text-xl font-extrabold tabular-nums ${now ? 'bg-indigo-600 text-on' : ''}">${parse(d.date).getDate()}</span></div><div class="min-w-0"><ul class="space-y-1.5">${evs.map(block).join('')}</ul>${m || s ? `<button type="button" class="mt-1.5 flex min-h-[32px] max-w-full items-center gap-2 px-3 text-left text-[13px] font-medium muted" ${toForme('menus')}>${ic('utensils', 'h-3.5 w-3.5 shrink-0')}<span class="truncate">${[m, s].filter(Boolean).map(esc).join(' · ')}</span></button>` : evs.length ? '' : '<p class="flex min-h-[2.9rem] items-center px-3 text-sm muted">Rien de prévu</p>'}</div></section>`;
+      return `<section class="mb-5 grid grid-cols-[3rem_minmax(0,1fr)] gap-3"><div class="flex flex-col items-center gap-0.5 pt-0.5"><span class="text-[13px] font-semibold ${now ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[dayIdx(d.date)].slice(0, 3)}.</span><span class="grid h-11 w-11 place-items-center rounded-2xl text-xl font-extrabold tabular-nums ${now ? 'bg-indigo-600 text-on' : ''}">${parse(d.date).getDate()}</span></div><div class="min-w-0"><ul class="space-y-1.5">${evs.map(block).join('')}</ul>${m || s ? `<button type="button" class="mt-1.5 flex min-h-[32px] max-w-full items-center gap-2 px-3 text-left text-[13px] font-medium muted" ${toForme('menus', dayIdx(d.date))}>${ic('utensils', 'h-3.5 w-3.5 shrink-0')}<span class="truncate">${[m, s].filter(Boolean).map(esc).join(' · ')}</span></button>` : evs.length ? '' : '<p class="flex min-h-[2.9rem] items-center px-3 text-sm muted">Rien de prévu</p>'}</div></section>`;
     }).join('');
     const late = c.nLate ? `<button type="button" class="mb-5 flex min-h-[48px] w-full items-center gap-3 rounded-2xl bg-red-500/15 px-4 text-left text-[15px] font-bold text-red-700 dark:text-red-400" data-action="goto" data-view="all" data-status="late">${ic('triangle-alert', 'h-5 w-5 shrink-0')}<span class="flex-1">${c.nLate} chose${pl(c.nLate)} en retard</span>${ic('chevron-right', 'h-5 w-5')}</button>` : '';
     return weekSeg(c.off) + late + days;
@@ -4853,7 +4931,7 @@ const LIFE = (() => {
     const col = date => {
       const now = date === T, d = w.days.find(x => x.date === date), [m, s] = off ? ['', ''] : mealsOf(date);
       const inner = d ? dayEvents(d, off).map(mini).join('') : c.done.filter(x => x.date === date).map(x => `<div class="flex items-start gap-1.5 rounded-xl bg-slate-900/[0.04] px-2 py-2 dark:bg-white/[0.05]"><span class="pt-0.5 text-emerald-600 dark:text-emerald-400">${ic('check')}</span><span class="min-w-0 text-xs font-medium leading-snug muted [overflow-wrap:break-word]">${esc(x.t)}</span></div>`).join('');
-      return `<section class="card flex min-h-[24rem] min-w-0 flex-col gap-2 p-2.5 ${now ? '!border-indigo-500/50 !bg-indigo-500/10' : ''}"><h3 class="flex items-baseline justify-between px-1 pb-1 text-sm font-bold ${now ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[dayIdx(date)].slice(0, 3)}.<span class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">${parse(date).getDate()}</span></h3>${inner}${m || s ? `<button type="button" class="mt-auto border-t border-slate-200/70 px-1 pt-2 text-left text-xs font-medium leading-relaxed muted dark:border-white/[0.07]" ${toForme('menus')}>${[m, s].filter(Boolean).map(t => `<span class="block">${esc(t)}</span>`).join('')}</button>` : ''}</section>`;
+      return `<section class="card flex min-h-[24rem] min-w-0 flex-col gap-2 p-2.5 ${now ? '!border-indigo-500/50 !bg-indigo-500/10' : ''}"><h3 class="flex items-baseline justify-between px-1 pb-1 text-sm font-bold ${now ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[dayIdx(date)].slice(0, 3)}.<span class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">${parse(date).getDate()}</span></h3>${inner}${m || s ? `<button type="button" class="mt-auto border-t border-slate-200/70 px-1 pt-2 text-left text-xs font-medium leading-relaxed muted dark:border-white/[0.07]" ${toForme('menus', dayIdx(date))}>${[m, s].filter(Boolean).map(t => `<span class="block">${esc(t)}</span>`).join('')}</button>` : ''}</section>`;
     };
     const lates = lateEvs(w);
     const late = lates.length ? `<section class="mb-4 rounded-2xl bg-red-500/10 px-4 py-2"><h2 class="flex items-center gap-2 pt-1 text-sm font-extrabold text-red-700 dark:text-red-400">${ic('triangle-alert')}En retard</h2><ul class="grid grid-cols-2 gap-x-6 2xl:grid-cols-3">${lates.slice(0, 9).map(evLine).join('')}</ul></section>` : '';
@@ -4953,7 +5031,7 @@ const LIFE = (() => {
     e.preventDefault(); addNew(el, true);
   });
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-life-giftfor],[data-life-shop],[data-life-person],[data-life-add],[data-life-del],[data-life-push],[data-life-seen],[data-life-preset],[data-life-clear],[data-life-tick],[data-life-edit],[data-life-chrono],[data-life-seance0]');
+    const t = e.target.closest('[data-life-giftfor],[data-life-shop],[data-life-person],[data-life-add],[data-life-del],[data-life-push],[data-life-seen],[data-life-preset],[data-life-clear],[data-life-tick],[data-life-edit],[data-life-open],[data-life-chrono],[data-life-seance0]');
     if (!t) return;
     inClick = true;
     try { onClick(t); } finally { inClick = false; }
@@ -4970,8 +5048,9 @@ const LIFE = (() => {
       setTimeout(() => { const el = document.querySelector(`[data-life-new="notes.${n.id}.who.${w.id}.items"]`); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } }, 80);
       return;
     }
-    if (ds.lifeEdit) {
-      if (!editing.delete(ds.lifeEdit)) editing.add(ds.lifeEdit);
+    if (ds.lifeEdit || ds.lifeOpen) {
+      const set = ds.lifeEdit ? editing : openSet, k = ds.lifeEdit || ds.lifeOpen;
+      if (!set.delete(k)) set.add(k);
       const y = fEl('main').scrollTop; renderView(); fEl('main').scrollTop = y;
       return;
     }
@@ -5026,15 +5105,15 @@ const LIFE = (() => {
     }
   }
 
-  /* Depuis la recherche : ouvre le projet ou le salon qui contient le texte cherché */
+  /* Depuis la recherche : déplie le récap du projet ou du salon qui contient le texte cherché */
   function reveal(view, text) {
     const n = norm(text).trim(), l = state.life; if (!n) return;
-    const open = (a, name) => a.forEach(x => { if (norm([x[name], x.place, x.notes, ...x.steps.map(s => s.t)].join(' ')).includes(n)) editing.add(x.id); });
-    if (view === 'projets') open(l.projects, 'title'); else if (view === 'minitaku') open(l.salons, 'name');
+    const open = (a, name, k) => a.forEach(x => { if (norm([x[name], x.place, x.notes, ...x.steps.map(s => s.t)].join(' ')).includes(n)) openSet.add(k + x.id); });
+    if (view === 'projets') open(l.projects, 'title', 'projet-'); else if (view === 'minitaku') open(l.salons, 'name', 'salon-');
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
   readSteps();
-  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, sessionOf, stepsOf, sessionFor, markStep, openSession };
+  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap };
 })();
 
 /* ============================================================
