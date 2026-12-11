@@ -3097,7 +3097,7 @@ document.addEventListener('click', e => {
     case 'mode': ui.mode = v; state.settings.listMode = v; save(); renderView(); break;
     case 'theme': toggleTheme(); break;
     case 'set-theme': setTheme(v); break;
-    case 'forme': ui.forme = v; nav('forme'); break;
+    case 'forme': ui.forme = v; if (el.dataset.jour) LIFE.openSession(el.dataset.jour); nav('forme'); break;
     case 'home': if (HOMES[v]) { state.settings.home = v; save(); renderView(); } break;
     case 'collapse': state.settings.collapsed = !state.settings.collapsed; save(); renderSidebar(); icons(); break;
     case 'open-nav': setMobileNav(true); break;
@@ -4294,6 +4294,41 @@ const LIFE = (() => {
         plugins: { legend: { display: false }, tooltip: { ...tooltipStyle(), callbacks: { label: i => ` ${i.dataset.label} : ${nf1.format(i.raw)} kg` } } } },
     }));
   }
+  /* Récap d'une séance, tiré de la note « Coach : séances » : le paragraphe dont la première ligne ressemble le plus au nom de la séance.
+     Si elle se fait en tours, on y joint la ligne du paragraphe « Par tour » qui vaut à cette date. */
+  function sessionOf(title, date) {
+    const words = t => norm(t).match(/[a-z]{3,}/g) || [], note = state.life.notes.find(n => /^coach\b.*seance/.test(norm(n.title)));
+    const want = words(title), blocks = (note ? note.body : '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => { const [h, ...r] = b.split('\n'); return { h, text: r.join('\n').trim(), w: words(h) }; });
+    const day = DAYS[(parse(date).getDay() + 6) % 7].toLowerCase(), score = b => want.filter(x => b.w.includes(x)).length + (b.w.includes(day) ? 0.5 : 0);
+    const best = [...blocks].sort((a, b) => score(b) - score(a))[0];
+    if (!best || Math.floor(score(best)) * 2 <= want.length) return null;
+    const all = words(best.h + ' ' + best.text), reps = all.some(x => /^tours?$/.test(x)) && blocks.find(b => b !== best && /^[^a-z]*par tours?\b/.test(norm(b.h)));
+    const out = { text: best.text || best.h, when: '', reps: [] }, line = reps && repsLine(reps.text, date);
+    if (line) {
+      const others = blocks.filter(b => b !== best).flatMap(b => b.w).filter(x => !all.includes(x)); // « burpees » nommé par une autre séance seulement : pas pour celle-ci
+      out.when = line.when; out.reps = line.what.split(',').map(x => x.trim()).filter(x => x && !words(x).some(y => others.includes(y)));
+    }
+    return out;
+  }
+  /* « 14 au 27 décembre : … », « Ensuite : … » : la ligne en cours, sinon la première à venir, sinon la dernière */
+  function repsLine(text, date) {
+    const month = t => MONTHS_FR.findIndex(m => norm(t).startsWith(m)), limit = fmt(addDays(parse(date), 90)), y = parse(date).getFullYear();
+    let last = ''; // les lignes se suivent : la première dit l'année, les autres viennent après elle
+    const lines = text.split('\n').map(x => x.replace(/^\s*[•\-*]\s*/, '')).filter(x => x.includes(':')).map(x => {
+      const i = x.indexOf(':'), when = x.slice(0, i).trim(), what = x.slice(i + 1).trim(), m = /(\d{1,2})(?:er)?(?: ([a-z]+))? au (\d{1,2})(?:er)? ([a-z]+)/.exec(norm(when));
+      if (!m || month(m[4]) < 0) return { what, when: '' };
+      const m2 = month(m[4]), m1 = m[2] ? month(m[2]) : m2;
+      const years = [y + 1, y, y - 1].map(v => [fmt(new Date(v - (m1 > m2 ? 1 : 0), m1, +m[1])), fmt(new Date(v, m2, +m[3]))]);
+      const [from, to] = (last ? years.reverse().find(r => r[0] > last) : years.find(r => r[0] <= limit)) || years[0];
+      last = from;
+      return { what, when, from, to };
+    });
+    const dated = lines.filter(l => l.from), started = dated.filter(l => l.from <= date);
+    if (dated.length && dated.every(l => l.to < date)) return lines[lines.length - 1];
+    return started[started.length - 1] || lines[0] || null;
+  }
+  const sessionHTML = r => `<div class="whitespace-pre-line break-words text-sm leading-relaxed">${esc(r.text)}</div>${r.reps.length ? `<p class="mt-2.5 text-xs font-semibold muted">Par tour${r.when ? `, du ${esc(r.when)}` : ''}</p><ul class="mt-1.5 flex flex-wrap gap-1.5">${r.reps.map(x => `<li class="chip !text-sm">${esc(x)}</li>`).join('')}</ul>` : ''}`;
+  const openSession = i => { for (let j = 0; j < 7; j++) openSet.delete('seance-' + j); openSet.add('seance-' + i); };
   /* Fiches du coach : les notes du carnet dont le titre commence par « Coach » */
   function sheetsPanel() {
     const sheets = state.life.notes.filter(n => /^coach\b/.test(norm(n.title)));
@@ -4325,12 +4360,20 @@ const LIFE = (() => {
   }
   function formeSeances() {
     const sp = state.life.sport, ti = todayIdx(), st = sportStats(), target = st.goal || st.planned, log = sp.log.slice(-8).reverse();
-    const dayRow = (d, i) => `<div class="grid grid-cols-[2.75rem_1fr_4.5rem_2.75rem] items-center gap-1 rounded-xl pl-2 sm:grid-cols-[6rem_1fr_5rem_2.75rem] ${i === ti ? 'bg-indigo-500/[0.07] ring-1 ring-inset ring-indigo-500/25' : ''}">
-        <span class="text-sm font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : ''}">${shortDay(DAYS[i])}</span>
-        ${txt(`sport.days.${i}.a`, d.a, `placeholder="Repos" data-life-r aria-label="Séance du ${DAYS[i].toLowerCase()}"`, `bare ${d.done ? 'line-through opacity-60' : ''}`)}
-        <div class="relative">${inp(`sport.days.${i}.min`, d.min, `type="number" min="0" max="600" step="5" inputmode="numeric" placeholder="—" data-life-r aria-label="Durée du ${DAYS[i].toLowerCase()} en minutes"`, 'bare pr-8 text-right tabular-nums')}<span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] muted">min</span></div>
-        ${d.a.trim() ? rond(`sport.days.${i}.done`, d.done, 'Séance faite') : '<span class="h-11"></span>'}
-      </div>`;
+    const week = parse(weekKey());
+    const dayForm = (d, i, k) => `<div class="grid grid-cols-[1fr_6rem] gap-3">${field('Séance', txt(`sport.days.${i}.a`, d.a, `placeholder="Repos" data-life-r aria-label="Séance du ${DAYS[i].toLowerCase()}"`, 'input'))}${field('Minutes', inp(`sport.days.${i}.min`, d.min, `type="number" min="0" max="600" step="5" inputmode="numeric" placeholder="—" data-life-r aria-label="Durée du ${DAYS[i].toLowerCase()} en minutes"`, 'input tabular-nums'))}</div>
+        <div class="mt-3 flex items-center justify-between gap-2"><span class="text-xs muted">Le détail vient de la note « Coach : séances » du carnet.</span><button type="button" class="btn btn-primary shrink-0" data-life-edit="${k}">${ic('check')}Terminé</button></div>`;
+    const dayRow = (d, i) => {
+      const k = 'seance-' + i, a = d.a.trim(), min = a && num(d.min) ? `${num(d.min)} min` : '', form = editing.has(k), r = a && sessionOf(a, fmt(addDays(week, i)));
+      return `<div class="relative rounded-xl ${i === ti ? 'bg-indigo-500/[0.07] ring-1 ring-inset ring-indigo-500/25' : ''}"><details ${keep(k)}>
+        <summary class="grid min-h-[44px] cursor-pointer select-none grid-cols-[2.75rem_1fr_auto] items-center gap-2 rounded-xl py-1.5 pl-2 pr-12 transition hover:bg-slate-900/[0.03] sm:grid-cols-[6rem_1fr_auto] dark:hover:bg-white/[0.03]">
+          <span class="text-sm font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : ''}">${shortDay(DAYS[i])}</span>
+          <span class="min-w-0 text-sm [overflow-wrap:anywhere] ${!a ? 'muted' : d.done ? 'line-through opacity-60' : ''}">${a ? esc(a) : 'Repos'}${min ? `<span class="block text-xs muted sm:hidden">${min}</span>` : ''}</span>
+          <span class="flex items-center gap-2 text-xs tabular-nums muted"><span class="hidden sm:inline">${min}</span>${ic('chevron-down', 'chev h-4 w-4 transition')}</span>
+        </summary>
+        <div class="px-2 pb-3 pt-1 sm:pl-[7rem] sm:pr-12">${form ? dayForm(d, i, k) : `${r ? sessionHTML(r) : a ? '<p class="text-sm muted">Pas de détail pour cette séance dans la note « Coach : séances ».</p>' : ''}<button type="button" class="btn btn-ghost -ml-2 mt-1 px-2 text-xs" data-life-edit="${k}">${ic(a ? 'pencil' : 'plus', 'h-3.5 w-3.5')}${a ? 'Modifier' : 'Ajouter une séance'}</button>`}</div>
+      </details>${a ? `<div class="absolute right-0 top-0">${rond(`sport.days.${i}.done`, d.done, 'Séance faite')}</div>` : ''}</div>`;
+    };
     return `<div class="grid items-start gap-5 xl:grid-cols-2">
       <section class="card min-w-0 p-4 sm:p-5">${panelHead('dumbbell', 'emerald', 'Programme sportif', `Semaine du ${dfDay.format(parse(sp.week || weekKey()))} · se remet à zéro chaque lundi`)}
         <div class="mb-3 flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs font-semibold muted">Objectif<input class="input w-16 px-2 py-1.5 text-center tabular-nums" type="number" min="0" max="14" inputmode="numeric" data-life="sport.goal" data-life-r value="${esc(sp.goal)}" aria-label="Objectif de séances par semaine" />séances / semaine</label>
@@ -4555,9 +4598,9 @@ const LIFE = (() => {
   const evSub = e => (e.it ? [e.it.time && hourText(e.it.time), e.it.asset && esc(e.it.asset), kmLead(e.it) && relLabel(e.it)].filter(Boolean).join(' · ') : e.sub || '');
   const evTitle = e => (e.it ? esc(e.it.title) : e.t);
   const evAttrs = e => (e.it ? `data-swipe data-action="edit" data-id="${e.it.id}" tabindex="0"` : e.attrs || '');
-  const toView = v => `data-action="nav" data-view="${v}" tabindex="0"`, toForme = v => `data-action="forme" data-value="${v}" tabindex="0"`;
+  const toView = v => `data-action="nav" data-view="${v}" tabindex="0"`, toForme = (v, i) => `data-action="forme" data-value="${v}" ${i >= 0 ? `data-jour="${i}"` : ''} tabindex="0"`;
   const stepEv = x => ({ icon: x.view === 'minitaku' ? 'store' : 'rocket', tone: x.view === 'minitaku' ? 'violet' : 'indigo', t: esc(x.i.t), sub: esc(x.src), attrs: toView(x.view), right: s => rond(`${x.path}.done`, false, 'Fait', s) });
-  const sportEv = (i, off) => { const d = state.life.sport.days[i]; return { icon: 'dumbbell', tone: 'emerald', t: esc(d.a), sub: num(d.min) ? `${num(d.min)} min` : '', done: !off && d.done, attrs: toForme('seances'), right: s => (off ? '' : rond(`sport.days.${i}.done`, d.done, 'Séance faite', s)) }; };
+  const sportEv = (i, off) => { const d = state.life.sport.days[i]; return { icon: 'dumbbell', tone: 'emerald', t: esc(d.a), sub: num(d.min) ? `${num(d.min)} min` : '', done: !off && d.done, attrs: toForme('seances', i), right: s => (off ? '' : rond(`sport.days.${i}.done`, d.done, 'Séance faite', s)) }; };
   const mealsOf = date => { const m = state.life.meals[(parse(date).getDay() + 6) % 7]; return [m.midi.trim(), m.soir.trim()]; };
   const dayIdx = date => (parse(date).getDay() + 6) % 7;
   /* Tout ce qui tombe un jour donné, dans l'ordre d'affichage (les menus à part) */
@@ -4832,7 +4875,7 @@ const LIFE = (() => {
     if (view === 'projets') open(l.projects, 'title'); else if (view === 'minitaku') open(l.salons, 'name');
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
-  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight };
+  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, sessionOf, openSession };
 })();
 
 /* ============================================================
