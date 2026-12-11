@@ -4544,7 +4544,7 @@ const LIFE = (() => {
         <span class="grid h-12 place-content-center rounded-xl text-center ${i === ti ? 'bg-indigo-500 text-on' : 'bg-slate-900/[0.05] dark:bg-white/[0.06]'}"><span class="block text-xs font-semibold leading-none ${i === ti ? '' : 'muted'}">${DAYS[i].slice(0, 3)}.</span><b class="mt-1 block text-base font-extrabold leading-none tabular-nums">${addDays(mon, i).getDate()}</b></span>
         <div class="grid min-w-0 gap-x-2 sm:grid-cols-2">${dish(i, 'midi', 'sun', 'text-amber-500 dark:text-amber-400', 'Midi', m.midi)}${dish(i, 'soir', 'moon', 'text-indigo-500 dark:text-indigo-300', 'Soir', m.soir)}</div>
       </li>`;
-    return `<div class="grid items-start gap-5 xl:grid-cols-2">
+    return `<div class="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section class="card min-w-0 p-4 sm:p-5">${panelHead('utensils', 'orange', 'Menus de la semaine', 'Touche un plat pour le changer', l.meals.some(m => m.midi || m.soir) ? `<button type="button" class="btn btn-ghost shrink-0 px-2.5 py-1.5 text-xs" data-life-clear="meals" aria-label="Vider les menus">${ic('eraser', 'h-3.5 w-3.5')}<span class="hidden sm:inline">Vider</span></button>` : '')}
         <ul class="groupe -mx-4 border-y border-slate-200/70 sm:-mx-5 dark:border-white/[0.06]">${l.meals.map(mealRow).join('')}</ul>
         ${dishes.length ? `<div class="mt-4"><button type="button" class="btn btn-soft min-h-[48px] w-full" data-life-shop="menus">${ic('list-plus')}Ajouter les ingrédients aux courses</button></div>
