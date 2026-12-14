@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
 <!-- Date de mise en ligne, écrite par outils/publier.sh (vide ici : pas de vérification en double-clic ni en aperçu) -->
-<meta name="hub-version" content="2026-12-14T00:24:57Z" />
+<meta name="hub-version" content="2026-12-14T00:29:12Z" />
 <style>
   /* Couleurs du hub : le thème clair, puis les trois thèmes sombres (Nuit, Noir profond, Forêt). a2 à a7 : la couleur d'accent, « on » : le texte posé dessus */
   :root { --fond: 244 245 251; --carte: 255 255 255; --pop: 255 255 255; --pop2: 255 255 255; --cote: 255 255 255; --on: 255 255 255; --a2: 199 210 254; --a3: 165 180 252; --a4: 129 140 248; --a5: 99 102 241; --a6: 79 70 229; --a7: 67 56 202; }
@@ -4131,15 +4131,17 @@ const LIFE = (() => {
   };
   const GIFT_TPL = ['Idées cadeaux', 'Noël'];
   const NOTE_TPL = [['Infos utiles', 'info'], ['Idées cadeaux', 'gift'], ['Noël', 'tree-pine'], ['Tailles et pointures', 'ruler'], ['Contacts utiles', 'phone'], ['Numéros de contrats', 'file-text'], ['Note libre', 'sticky-note']];
-  /* Compléments alimentaires : moment de la prise, et suggestions [nom, dose usuelle, moment, note] à ajuster dans la fiche */
+  /* Compléments alimentaires : moment de la prise, et suggestions [nom, dose usuelle, moment, note] à ajuster dans la fiche
+     (la liste d'un réel Instagram d'aline_dessine, pub MyProtein) */
   const WHEN = { matin: 'Matin', midi: 'Midi', soir: 'Soir', seance: 'Après séance', jour: 'Au choix' };
   const SUPPS = [
     ['Créatine', '3 à 5 g', 'jour', 'Tous les jours, même sans séance : c’est la régularité qui compte. MyProtein (Impact Creatine) : code PIPOUNE pour −10 %.'],
-    ['Whey', '25 à 30 g', 'seance', ''],
+    ['Oméga-3', '1 g', 'midi', 'Surtout si tu manges peu de poisson. Avec un repas.'],
     ['Vitamine D', '1 000 UI', 'midi', 'Avec un repas, surtout d’octobre à mars.'],
     ['Magnésium', '300 mg', 'soir', ''],
-    ['Oméga-3', '1 g', 'midi', 'Avec un repas.'],
-    ['Zinc', '10 mg', 'soir', ''],
+    ['Multivitamine', '1 gélule', 'matin', 'Avec le petit-déjeuner.'],
+    ['Vitamines cheveux et peau', '1 gélule', 'matin', 'Avec du mycélium dedans, d’après la vidéo : à vérifier sur la boîte.'],
+    ['Collagène', '10 g', 'matin', ''],
     ['Ashwagandha', '300 mg', 'soir', ''],
   ];
 
@@ -4805,7 +4807,7 @@ const LIFE = (() => {
   const RAYONS = [
     ['Surgelés', /surgel|\bglaces?\b(?! a l.eau)|sorbet|\bfrites?\b/],
     ['Animaux', /litiere|croquette|\bpatees?\b|\bchats?\b|\bchiens?\b/],
-    ['Pharmacie', /doliprane|paracetamol|ibuprofene|pansement|medicament|ordonnance|vitamine|pharmacie|serum phy|thermometre|creatine|\bwhey\b|omega|magnesium|\bzinc\b|ashwagandha|complement/],
+    ['Pharmacie', /doliprane|paracetamol|ibuprofene|pansement|medicament|ordonnance|vitamine|pharmacie|serum phy|thermometre|creatine|\bwhey\b|omega|magnesium|\bzinc\b|ashwagandha|collagene|complement/],
     ['Maison et hygiène', /lessive|papier|essuie|sopalin|eponge|savon|gel douche|shampo|dentifrice|brosse|coton\b|deodorant|rasoir|mouchoir|poubelle|nettoyant|javel|vaisselle|\bpiles?\b|ampoule|alumin|film alim|adoucissant|\bcouches?\b|lingette|serviette/],
     ['Bricolage et jardin', /\bvis\b|\bclous\b|\bcolle\b|peinture|pinceau|terreau|\bsemis\b|a semer|engrais|scotch|rallonge|multiprise|charbon/],
     ['Boissons', /\b(eaux?|jus|sirops?|sodas?|coca|bieres?|vins?|cidre|thes?|cafes?|tisanes?|limonade|lait d.amande|lait d.avoine)\b/],
