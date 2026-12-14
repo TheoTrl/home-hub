@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
 <!-- Date de mise en ligne, écrite par outils/publier.sh (vide ici : pas de vérification en double-clic ni en aperçu) -->
-<meta name="hub-version" content="2026-12-11T20:00:22Z" />
+<meta name="hub-version" content="2026-12-14T00:24:57Z" />
 <style>
   /* Couleurs du hub : le thème clair, puis les trois thèmes sombres (Nuit, Noir profond, Forêt). a2 à a7 : la couleur d'accent, « on » : le texte posé dessus */
   :root { --fond: 244 245 251; --carte: 255 255 255; --pop: 255 255 255; --pop2: 255 255 255; --cote: 255 255 255; --on: 255 255 255; --a2: 199 210 254; --a3: 165 180 252; --a4: 129 140 248; --a5: 99 102 241; --a6: 79 70 229; --a7: 67 56 202; }
@@ -1142,7 +1142,7 @@ function agendaOf() {
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 const SYNC = (() => {
-  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 5; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
+  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 6; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
   const LOCAL = ['theme', 'look', 'home', 'collapsed', 'listMode', 'notify', 'lastNotify', 'lastExport', 'exportSnooze', 'since', 'qLater']; // réglages propres à chaque appareil
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   let cfg = read(KEY), status = cfg ? 'idle' : 'off', error = '', timer = null, running = false, again = false, applying = false, typed = 0, remote = null;
@@ -4131,6 +4131,17 @@ const LIFE = (() => {
   };
   const GIFT_TPL = ['Idées cadeaux', 'Noël'];
   const NOTE_TPL = [['Infos utiles', 'info'], ['Idées cadeaux', 'gift'], ['Noël', 'tree-pine'], ['Tailles et pointures', 'ruler'], ['Contacts utiles', 'phone'], ['Numéros de contrats', 'file-text'], ['Note libre', 'sticky-note']];
+  /* Compléments alimentaires : moment de la prise, et suggestions [nom, dose usuelle, moment, note] à ajuster dans la fiche */
+  const WHEN = { matin: 'Matin', midi: 'Midi', soir: 'Soir', seance: 'Après séance', jour: 'Au choix' };
+  const SUPPS = [
+    ['Créatine', '3 à 5 g', 'jour', 'Tous les jours, même sans séance : c’est la régularité qui compte. MyProtein (Impact Creatine) : code PIPOUNE pour −10 %.'],
+    ['Whey', '25 à 30 g', 'seance', ''],
+    ['Vitamine D', '1 000 UI', 'midi', 'Avec un repas, surtout d’octobre à mars.'],
+    ['Magnésium', '300 mg', 'soir', ''],
+    ['Oméga-3', '1 g', 'midi', 'Avec un repas.'],
+    ['Zinc', '10 mg', 'soir', ''],
+    ['Ashwagandha', '300 mg', 'soir', ''],
+  ];
 
   /* ---------- Données ---------- */
   const step = t => ({ id: uid(), t, d: '', done: false });
@@ -4156,6 +4167,8 @@ const LIFE = (() => {
       lists: arr(l.lists, x => ({ id: ID(x), name: S(x.name, 40), icon: S(x.icon, 8) })), courses: { order: S(l.courses && l.courses.order, 400) }, // autres listes de courses ; ordre des rayons
       coach: { kg: S(co.kg, 6), kcal: S(co.kcal, 6), prot: S(co.prot, 6) }, // objectifs : poids, calories et protéines par jour
       poids: arr(l.poids, x => ({ id: ID(x), d: D(x.d), kg: S(x.kg, 6), cm: S(x.cm, 6) })).slice(-500),
+      supps: arr(l.supps, x => ({ id: ID(x), t: S(x.t, 80), dose: S(x.dose, 40), when: Object.hasOwn(WHEN, x.when) ? x.when : 'matin', n: S(x.n, 400), // compléments ; log = jours de prise (60 au plus)
+        log: [...new Set((Array.isArray(x.log) ? x.log : []).map(D).filter(Boolean))].sort().slice(-60) })).slice(0, 40),
       dishes: arr(l.dishes, x => ({ id: ID(x), name: S(x.name, 120), ing: S(x.ing, 600) })).filter(x => x.name.trim()),
       projects: arr(l.projects, x => ({ id: ID(x), type: PTYPES[x.type] ? x.type : 'perso', title: S(x.title, 120), date: D(x.date), notes: S(x.notes, 4000), steps: arr(x.steps, item), collapsed: !!x.collapsed })),
       salons: arr(l.salons, x => ({ id: ID(x), name: S(x.name, 120), date: D(x.date), end: D(x.end), place: S(x.place, 120), status: SST[x.status] ? x.status : 'repere', notes: S(x.notes, 4000), steps: arr(x.steps, item) })),
@@ -4486,6 +4499,31 @@ const LIFE = (() => {
         plugins: { legend: { display: false }, tooltip: { ...tooltipStyle(), callbacks: { label: i => ` ${i.dataset.label} : ${nf1.format(i.raw)} kg` } } } },
     }));
   }
+  /* Compléments : un rond « pris aujourd'hui », la régularité des 7 derniers jours ; un clic ouvre la fiche */
+  function takeSupp(id, on) {
+    const s = state.life.supps.find(x => x.id === id), T = fmt(today()); if (!s) return;
+    s.log = s.log.filter(d => d !== T); if (on) s.log = [...s.log, T].sort().slice(-60);
+    refresh();
+  }
+  function suppPanel() {
+    const l = state.life, T = fmt(today()), from = fmt(addDays(today(), -6)), order = Object.keys(WHEN);
+    const list = [...l.supps].sort((a, b) => order.indexOf(a.when) - order.indexOf(b.when)), left = list.filter(s => !s.log.includes(T)).length;
+    const line = s => {
+      if (editing.has(s.id)) return `<li class="rounded-xl bg-slate-900/[0.03] p-3 dark:bg-white/[0.04]"><div class="grid grid-cols-2 gap-3">
+          ${field('Complément', inp(`supps.${s.id}.t`, s.t, 'placeholder="Créatine, vitamine D…"'), 'col-span-2')}${field('Dose', inp(`supps.${s.id}.dose`, s.dose, 'placeholder="3 g, 1 gélule…"'))}${field('Moment', sel(`supps.${s.id}.when`, s.when, WHEN))}
+          ${field('Note', txt(`supps.${s.id}.n`, s.n, 'placeholder="Où l’acheter, code promo, conseil…" aria-label="Note"', 'input'), 'col-span-2')}
+        </div>${s.t.trim() ? `<button type="button" class="btn btn-soft mt-3 px-2.5 py-1.5 text-xs" data-life-buy="${esc(s.id)}">${ic('shopping-cart', 'h-3.5 w-3.5')}Ajouter aux courses</button>` : ''}${formFoot(`supps.${s.id}`, s.id)}</li>`;
+      const on = s.log.includes(T), n = s.log.filter(d => d >= from && d <= T).length;
+      const sub = [s.dose && esc(s.dose), WHEN[s.when], n ? `<span class="${n === 7 ? 'font-semibold text-emerald-600 dark:text-emerald-400' : ''}">${n} j sur 7</span>` : ''].filter(Boolean).join(' · ');
+      return `<li class="flex min-h-[3rem] items-center gap-2"><div class="min-w-0 flex-1">${lineBtn(s.id, `<span class="${on ? 'fait' : ''}">${esc(s.t || 'Sans nom')}</span>`, sub)}${s.n.trim() ? `<p class="pb-1.5 text-xs muted [overflow-wrap:anywhere]">${esc(s.n)}</p>` : ''}</div>
+        <label class="rond" data-action="rien"><input type="checkbox" data-supp="${esc(s.id)}" ${on ? 'checked' : ''} title="Pris aujourd’hui" aria-label="${esc(s.t || 'Complément')} pris aujourd’hui" /></label></li>`;
+    };
+    const have = new Set(l.supps.map(s => norm(s.t).trim())), more = SUPPS.filter(c => !have.has(norm(c[0])));
+    return `<section class="card mb-5 min-w-0 p-4 sm:p-5">${panelHead('pill', 'violet', 'Compléments', !list.length ? 'Ce que tu prends, coché chaque jour' : left ? `${left} à prendre aujourd’hui` : 'Tout est pris aujourd’hui', `<button type="button" class="btn btn-soft shrink-0 px-2.5 py-1.5 text-xs" data-life-add="supps">${ic('plus', 'h-3.5 w-3.5')}Ajouter</button>`)}
+        ${list.length ? `<ul class="space-y-1">${list.map(line).join('')}</ul>` : '<p class="text-sm muted">Coche le rond chaque jour : la régularité de la semaine s’affiche à côté.</p>'}
+        ${more.length ? `<div class="mt-3 flex flex-wrap gap-1.5">${more.map(c => `<button type="button" class="qchip" data-life-add="supps" data-kind="${esc(c[0])}">+ ${esc(c[0])}</button>`).join('')}</div>` : ''}
+      </section>`;
+  }
   /* Paragraphes d'une note du carnet, et celui dont la première ligne ressemble le plus à ce nom (le jour départage) */
   const blocksOf = re => { const note = state.life.notes.find(n => re.test(norm(n.title))); return (note ? note.body : '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => { const [h, ...r] = b.split('\n'); return { h, text: r.join('\n').trim(), w: words(h) }; }); };
   function bestBlock(blocks, name, day = '') {
@@ -4703,10 +4741,11 @@ const LIFE = (() => {
       </section>
       ${lineGroup('Au menu', goals, [meal('sun', 'Midi', midi), meal('moon', 'Soir', soir)])}
       <button type="button" class="card mb-5 flex min-h-[56px] w-full items-center gap-3 px-4 text-left" data-action="nav" data-view="courses">${ic('shopping-cart', 'h-5 w-5 text-indigo-600 dark:text-indigo-300')}<span class="flex-1 text-[15px] font-semibold">${shop ? `${shop} article${pl(shop)} à acheter` : 'Rien à acheter'}</span>${ic('chevron-right', 'h-5 w-5 muted')}</button>
-    </div>
+    </div><div class="min-w-0">
+      ${suppPanel()}
       <section class="card min-w-0 p-4 sm:p-5">${panelHead('salad', 'emerald', 'Objectifs alimentaires', 'Tes bonnes habitudes du moment')}
         ${checklist('diet', l.diet, { ph: 'Ajouter un objectif…', doneLabel: 'Bien installés' })}${suggest('diet', DIET, 4)}</section>
-    </div>`;
+    </div></div>`;
   }
   function formeSeances() {
     const sp = state.life.sport, ti = todayIdx(), st = sportStats(), target = st.goal || st.planned, log = sp.log.slice(-8).reverse();
@@ -4766,7 +4805,7 @@ const LIFE = (() => {
   const RAYONS = [
     ['Surgelés', /surgel|\bglaces?\b(?! a l.eau)|sorbet|\bfrites?\b/],
     ['Animaux', /litiere|croquette|\bpatees?\b|\bchats?\b|\bchiens?\b/],
-    ['Pharmacie', /doliprane|paracetamol|ibuprofene|pansement|medicament|ordonnance|vitamine|pharmacie|serum phy|thermometre/],
+    ['Pharmacie', /doliprane|paracetamol|ibuprofene|pansement|medicament|ordonnance|vitamine|pharmacie|serum phy|thermometre|creatine|\bwhey\b|omega|magnesium|\bzinc\b|ashwagandha|complement/],
     ['Maison et hygiène', /lessive|papier|essuie|sopalin|eponge|savon|gel douche|shampo|dentifrice|brosse|coton\b|deodorant|rasoir|mouchoir|poubelle|nettoyant|javel|vaisselle|\bpiles?\b|ampoule|alumin|film alim|adoucissant|\bcouches?\b|lingette|serviette/],
     ['Bricolage et jardin', /\bvis\b|\bclous\b|\bcolle\b|peinture|pinceau|terreau|\bsemis\b|a semer|engrais|scotch|rallonge|multiprise|charbon/],
     ['Boissons', /\b(eaux?|jus|sirops?|sodas?|coca|bieres?|vins?|cidre|thes?|cafes?|tisanes?|limonade|lait d.amande|lait d.avoine)\b/],
@@ -5436,9 +5475,10 @@ const LIFE = (() => {
     salons: () => ({ id: uid(), name: '', date: '', end: '', place: '', status: 'repere', notes: '', steps: T_SALON.map(step) }),
     notes: k => ({ id: uid(), title: k, body: '', kind: GIFT_TPL.includes(k) ? 'gift' : '', who: GIFT_TPL.includes(k) ? [{ id: uid(), name: '', items: [] }] : [] }),
     poids: () => ({ id: uid(), d: fmt(today()), kg: '', cm: '' }),
+    supps: k => { const c = SUPPS.find(x => x[0] === k) || ['', '', 'matin', '']; return { id: uid(), t: c[0], dose: c[1], when: c[2], n: c[3], log: [] }; },
   };
-  const FOCUS = { people: 'name', outings: 't', projects: 'title', salons: 'name', notes: 'title', poids: 'kg' };
-  const DEL_LABEL = { people: 'Proche retiré', outings: 'Sortie supprimée', projects: 'Projet supprimé', salons: 'Salon supprimé', notes: 'Note supprimée', who: 'Personne retirée', items: 'Idée retirée', steps: 'Étape supprimée', shopping: 'Article retiré', poids: 'Pesée supprimée' };
+  const FOCUS = { people: 'name', outings: 't', projects: 'title', salons: 'name', notes: 'title', poids: 'kg', supps: 't' };
+  const DEL_LABEL = { people: 'Proche retiré', outings: 'Sortie supprimée', projects: 'Projet supprimé', salons: 'Salon supprimé', notes: 'Note supprimée', who: 'Personne retirée', items: 'Idée retirée', steps: 'Étape supprimée', shopping: 'Article retiré', poids: 'Pesée supprimée', supps: 'Complément retiré' };
   let saveTimer = null, pending = null, ptrDown = false, inClick = false;
   const later = () => { unsaved = true; clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
   /* Re-rendu : tout de suite après un clic sur nos boutons ; sinon après le clic en cours
@@ -5497,6 +5537,7 @@ const LIFE = (() => {
   document.addEventListener('change', e => {
     const st = e.target.dataset && e.target.dataset.etape;
     if (st) { const [date, i] = st.split(':'); markStep(date, +i, e.target.checked); return; }
+    if (e.target.dataset && e.target.dataset.supp) { takeSupp(e.target.dataset.supp, e.target.checked); return; }
     const nw = e.target.closest && e.target.closest('[data-life-new]');
     if (nw) { addNew(nw, false); return; }
     const el = e.target.closest && e.target.closest('[data-life]');
@@ -5517,7 +5558,7 @@ const LIFE = (() => {
     closeModal(); refresh();
   });
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-life-giftfor],[data-life-shop],[data-life-person],[data-life-add],[data-life-del],[data-life-push],[data-life-seen],[data-life-preset],[data-life-clear],[data-life-tick],[data-life-edit],[data-life-open],[data-life-chrono],[data-life-seance0],[data-course]');
+    const t = e.target.closest('[data-life-giftfor],[data-life-shop],[data-life-person],[data-life-add],[data-life-del],[data-life-push],[data-life-seen],[data-life-preset],[data-life-clear],[data-life-tick],[data-life-edit],[data-life-open],[data-life-chrono],[data-life-seance0],[data-life-buy],[data-course]');
     if (!t) return;
     inClick = true;
     try { onClick(t); } finally { inClick = false; }
@@ -5543,6 +5584,7 @@ const LIFE = (() => {
     }
     if (ds.lifeChrono) { const [date, i] = ds.lifeChrono.split(':'); chronoPlay(date, +i); return; }
     if (ds.lifeSeance0) { resetSession(ds.lifeSeance0); return; }
+    if (ds.lifeBuy) { const s = l.supps.find(x => x.id === ds.lifeBuy); if (s && s.t.trim()) { addArticle(s.t); refresh(); toast('Ajouté aux courses', s.t); } return; }
     if (ds.lifeTick) { if (setPath(ds.lifeTick, true)) { refresh(); toast('C’est fait', '', () => { setPath(ds.lifeTick, false); refresh(); }); } return; }
     if (ds.lifeShop) {
       const { add, missing } = shoppingFromMenus();
@@ -5598,7 +5640,7 @@ const LIFE = (() => {
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
   readSteps();
-  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
+  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
 })();
 
 /* ============================================================
