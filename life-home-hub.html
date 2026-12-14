@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
 <!-- Date de mise en ligne, écrite par outils/publier.sh (vide ici : pas de vérification en double-clic ni en aperçu) -->
-<meta name="hub-version" content="2026-12-14T00:29:12Z" />
+<meta name="hub-version" content="2026-12-14T00:35:50Z" />
 <style>
   /* Couleurs du hub : le thème clair, puis les trois thèmes sombres (Nuit, Noir profond, Forêt). a2 à a7 : la couleur d'accent, « on » : le texte posé dessus */
   :root { --fond: 244 245 251; --carte: 255 255 255; --pop: 255 255 255; --pop2: 255 255 255; --cote: 255 255 255; --on: 255 255 255; --a2: 199 210 254; --a3: 165 180 252; --a4: 129 140 248; --a5: 99 102 241; --a6: 79 70 229; --a7: 67 56 202; }
@@ -4589,8 +4589,10 @@ const LIFE = (() => {
       if (items.length) groups = Array.from({ length: turns }, (_, k) => ({ label: `Tour ${k + 1}`, steps: items.flatMap(x => [work(x), pause(rest)]) }));
       if (items === bullets) lines = all.filter(x => !BULLET.test(x));
     } else if (bullets.length) {
-      const few = /(\d+) series? seulement les (\d+|deux|trois|quatre) premieres semaines/.exec(n), weeks = few && (+few[2] || { deux: 2, trois: 3, quatre: 4 }[few[2]]);
-      const nb = !sets ? 1 : Math.min(10, few && r.start && date < fmt(addDays(parse(r.start), weeks * 7)) ? +few[1] : +sets[1]), rest = said || (sets ? 90 : 0);
+      // « 2 séries seulement les deux premières semaines » (du début du programme) ou « … jusqu'au 27 décembre »
+      const few = /(\d+) series? seulement (?:les (\d+|deux|trois|quatre) premieres semaines|jusqu.au (\d{1,2})(?:er)? ([a-z]+))/.exec(n), mo = few && few[3] ? MONTHS_FR.findIndex(m => few[4].startsWith(m)) : -1;
+      const until = !few ? '' : few[3] ? (mo < 0 ? '' : [1, 0, -1].map(k => fmt(new Date(parse(date).getFullYear() + k, mo, +few[3]))).find(x => x <= fmt(addDays(parse(date), 90)))) : r.start && fmt(addDays(parse(r.start), (+few[2] || { deux: 2, trois: 3, quatre: 4 }[few[2]]) * 7 - 1));
+      const nb = !sets ? 1 : Math.min(10, until && date <= until ? +few[1] : +sets[1]), rest = said || (sets ? 90 : 0);
       groups = bullets.map(b => {
         const sec = secsOf(b), i = b.indexOf(':'), steps = sec || !sets ? [work(i > 0 && sec ? b.slice(i + 1).trim() : b, sec)] : Array.from({ length: nb }, (_, k) => work(`Série ${k + 1} : ${sets[2]} répétitions`, 0));
         return { label: sec && i > 0 ? b.slice(0, i).trim() : b, steps: steps.flatMap(x => (rest ? [x, pause(rest)] : [x])) };
