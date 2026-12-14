@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
 <!-- Date de mise en ligne, écrite par outils/publier.sh (vide ici : pas de vérification en double-clic ni en aperçu) -->
-<meta name="hub-version" content="2026-12-14T00:35:50Z" />
+<meta name="hub-version" content="2026-12-14T00:44:08Z" />
 <style>
   /* Couleurs du hub : le thème clair, puis les trois thèmes sombres (Nuit, Noir profond, Forêt). a2 à a7 : la couleur d'accent, « on » : le texte posé dessus */
   :root { --fond: 244 245 251; --carte: 255 255 255; --pop: 255 255 255; --pop2: 255 255 255; --cote: 255 255 255; --on: 255 255 255; --a2: 199 210 254; --a3: 165 180 252; --a4: 129 140 248; --a5: 99 102 241; --a6: 79 70 229; --a7: 67 56 202; }
@@ -114,17 +114,19 @@
   #view .grid > .card { min-width: 0; } /* une ligne tronquée ne doit pas élargir la colonne */
   .preload * { transition: none !important; }
 
-  /* Menu : feuille qui monte du bas sur téléphone et tablette, barre latérale rétractable sur ordinateur */
-  #sidebar { transform: translateY(105%); visibility: hidden; }
-  #sidebar.open { transform: none; visibility: visible; }
-  @media (max-width: 1023px) {
-    #sidebar { padding-bottom: env(safe-area-inset-bottom); }
-    #sidebar [data-nav-group] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
-    #sidebar [data-nav-group] .nav-item { flex-direction: column; justify-content: center; gap: .4rem; min-height: 5rem; padding: .6rem .3rem; text-align: center; font-size: .75rem; line-height: 1.15; background: rgba(100,116,139,.09); }
-    #sidebar [data-nav-group] .nav-label { white-space: normal; overflow: visible; }
-    #sidebar [data-nav-group] .nav-badge { position: absolute; top: .35rem; right: .35rem; margin: 0; }
-    #sidebar [data-nav-group] .nav-item.on { background: rgb(var(--a5) / .18); }
-  }
+  /* Onglets du haut : les pages de l'espace ouvert, en rangée qui défile sur téléphone */
+  .subtabs { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; padding: 0 .3rem; scroll-behavior: smooth; }
+  .subtabs::-webkit-scrollbar { display: none; }
+  @media (max-width: 1023px) { .subtabs { -webkit-mask-image: linear-gradient(90deg, transparent, #000 .9rem, #000 calc(100% - .9rem), transparent); mask-image: linear-gradient(90deg, transparent, #000 .9rem, #000 calc(100% - .9rem), transparent); } } /* fondu : la rangée continue */
+  @media (min-width: 640px) { .subtabs { padding: 0 .8rem; } }
+  @media (min-width: 1024px) { .subtabs { padding: 0 1.3rem; } }
+  .stab { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: .4rem; min-height: 2.6rem; padding: 0 .7rem; font-size: .875rem; font-weight: 600; white-space: nowrap; color: rgb(100 116 139); border-radius: .6rem .6rem 0 0; transition: color .15s; -webkit-tap-highlight-color: transparent; }
+  .stab::after { content: ''; position: absolute; left: .55rem; right: .55rem; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: transparent; transition: background .2s; }
+  .stab:hover { color: rgb(15 23 42); } html.dark .stab { color: rgb(148 163 184); } html.dark .stab:hover { color: #fff; }
+  .stab.on { color: rgb(var(--a6)); } html.dark .stab.on { color: rgb(var(--a3)); }
+  .stab.on::after { background: rgb(var(--a5)); }
+  .stab:focus-visible { outline: 2px solid rgb(var(--a5)); outline-offset: -2px; }
+  .stab-n { display: grid; place-items: center; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 99px; background: rgb(239 68 68); color: #fff; font-size: .65rem; font-weight: 700; }
 
   /* Téléphone et tablette : barre du bas, zones sûres (encoche, barre de gestes), champs et boutons à la taille du doigt */
   header.app-head { padding-top: env(safe-area-inset-top); }
@@ -147,7 +149,10 @@
   .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; min-width: 0; height: 3.5rem; font-size: .66rem; font-weight: 600; position: relative; color: rgb(100 116 139); }
   html.dark .tab { color: rgb(148 163 184); }
   .tab.on { color: rgb(var(--a6)); } html.dark .tab.on { color: rgb(var(--a3)); }
-  .tab-badge { position: absolute; top: .3rem; left: calc(50% + .35rem); min-width: 1.05rem; height: 1.05rem; padding: 0 .25rem; border-radius: 99px; background: rgb(239 68 68); color: #fff; font-size: .6rem; font-weight: 700; display: grid; place-items: center; }
+  .tab { -webkit-tap-highlight-color: transparent; }
+  .tab-ic { display: grid; place-items: center; width: 3.4rem; height: 1.85rem; border-radius: 99px; transition: background-color .2s, transform .12s; }
+  .tab.on .tab-ic { background: rgb(var(--a5) / .16); } .tab:active .tab-ic { transform: scale(.9); }
+  .tab-badge { position: absolute; top: .2rem; left: calc(50% + .45rem); min-width: 1.05rem; height: 1.05rem; padding: 0 .25rem; border-radius: 99px; background: rgb(239 68 68); color: #fff; font-size: .6rem; font-weight: 700; display: grid; place-items: center; }
 
   /* Fenêtres : feuille avec poignée sur téléphone */
   @media (max-width: 639px) {
@@ -196,8 +201,7 @@
   .swipe-hint { position: absolute; inset-block: 0; display: flex; align-items: center; padding: 0 1rem; font-size: .75rem; font-weight: 700; pointer-events: none; opacity: .55; white-space: nowrap; }
   .swipe-hint.ready { opacity: 1; }
   @media (min-width: 1024px) {
-    [data-nav-group] .nav-item { touch-action: none; cursor: grab; }
-    #sidebar { transform: none; visibility: visible; width: 16rem; }
+    #sidebar { width: 16rem; }
     #sidebar.is-collapsed { width: 76px; }
     #sidebar.is-collapsed .nav-label { display: none; }
     #sidebar.is-collapsed .nav-item { justify-content: center; padding-left: 0; padding-right: 0; }
@@ -237,8 +241,7 @@
 </div>
 
 <div class="flex h-dvh overflow-hidden">
-  <div id="nav-overlay" class="fixed inset-0 z-40 hidden bg-slate-950/60 backdrop-blur-sm lg:hidden" data-action="close-nav"></div>
-  <aside id="sidebar" class="fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] shrink-0 flex-col rounded-t-3xl border-t border-slate-200/70 bg-white shadow-2xl transition-[transform,width,visibility] duration-300 dark:border-white/[0.08] dark:bg-pop lg:static lg:z-auto lg:max-h-none lg:rounded-none lg:border-r lg:border-t-0 lg:bg-white/85 lg:shadow-none lg:backdrop-blur-2xl lg:dark:border-white/[0.06] lg:dark:bg-cote/90" aria-label="Navigation"></aside>
+  <aside id="sidebar" class="hidden shrink-0 flex-col border-r border-slate-200/70 bg-white/85 backdrop-blur-2xl transition-[width] duration-300 dark:border-white/[0.06] dark:bg-cote/90 lg:flex" aria-label="Navigation"></aside>
 
   <main id="main" class="relative flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto">
     <header class="app-head sticky top-0 z-20 border-b border-slate-200/70 bg-fond/75 backdrop-blur-xl dark:border-white/[0.06]">
@@ -262,8 +265,10 @@
             <span id="bell-badge" class="absolute right-0.5 top-0.5 hidden h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white"></span>
           </button>
           <button type="button" id="theme-btn" class="icon-btn hidden lg:grid" data-action="theme" aria-label="Changer de thème"></button>
+          <a href="#/settings" id="gear" class="icon-btn lg:hidden" data-action="space" data-space="reglages" title="Réglages" aria-label="Réglages"><i data-lucide="settings" class="h-[18px] w-[18px]"></i></a>
         </div>
       </div>
+      <nav id="subtabs" class="mx-auto hidden max-w-7xl" aria-label="Onglets"></nav>
     </header>
     <div id="view" class="mx-auto w-full max-w-7xl flex-1 px-4 pb-32 pt-4 sm:px-6 sm:pt-6 lg:px-8"></div>
   </main>
@@ -383,20 +388,20 @@ const TONES = {
 };
 
 const VIEWS = {
-  semaine:   { label: 'Ma semaine',              icon: 'calendar-days',    sub: 'Ce qui t’attend du lundi au dimanche' },
+  semaine:   { label: 'Ma semaine', tab: 'Ma semaine',              icon: 'calendar-days',    sub: 'Ce qui t’attend du lundi au dimanche' },
   overview:  { label: 'Vue d’ensemble',          icon: 'layout-dashboard', sub: 'Alertes et échéances en un coup d’œil' },
-  all:       { label: 'Toutes les échéances',     icon: 'list-checks',      sub: 'Recherche, filtre et valide tes tâches' },
+  all:       { label: 'Toutes les échéances', tab: 'Toutes',     icon: 'list-checks',      sub: 'Recherche, filtre et valide tes tâches' },
   questionnaire: { label: 'Questionnaire', icon: 'clipboard-list', sub: 'Pré-remplis ton hub en répondant à quelques questions' },
-  timeline:  { label: 'Calendrier annuel',        icon: 'calendar-range',   sub: 'Ce qui t’attend sur les 12 prochains mois' },
-  vehicules: { label: 'Véhicules',                icon: 'car',              sub: 'Contrôles, entretiens, pneus et papiers par véhicule', cats: ['vehicule'] },
-  contrats:  { label: 'Assurances & abonnements', icon: 'shield-check',     sub: 'Contrats actifs, reconductions et relevés de compteurs', cats: ['assurance', 'abonnement', 'compteur'] },
-  logement:  { label: 'Logement & équipements',   icon: 'house',            sub: 'Entretiens obligatoires, remplacements et garanties', cats: ['logement', 'garantie'] },
-  admin:     { label: 'Administratif & santé',    icon: 'file-text',        sub: 'Papiers d’identité, impôts, cartes et rendez-vous médicaux', cats: ['admin', 'sante'] },
+  timeline:  { label: 'Calendrier annuel', tab: 'Année',        icon: 'calendar-range',   sub: 'Ce qui t’attend sur les 12 prochains mois' },
+  vehicules: { label: 'Véhicules', tab: 'Véhicules',                icon: 'car',              sub: 'Contrôles, entretiens, pneus et papiers par véhicule', cats: ['vehicule'] },
+  contrats:  { label: 'Assurances & abonnements', tab: 'Contrats', icon: 'shield-check',     sub: 'Contrats actifs, reconductions et relevés de compteurs', cats: ['assurance', 'abonnement', 'compteur'] },
+  logement:  { label: 'Logement & équipements', tab: 'Logement',   icon: 'house',            sub: 'Entretiens obligatoires, remplacements et garanties', cats: ['logement', 'garantie'] },
+  admin:     { label: 'Administratif & santé', tab: 'Papiers & santé',    icon: 'file-text',        sub: 'Papiers d’identité, impôts, cartes et rendez-vous médicaux', cats: ['admin', 'sante'] },
   routines:  { label: 'Routines',                 icon: 'list-todo',        sub: 'Tâches du quotidien, de la semaine, du mois…', cats: ['routine'] },
-  loisirs:   { label: 'Loisirs & proches',        icon: 'users',            sub: 'Amis, famille, sorties et idées d’activités', life: true },
+  loisirs:   { label: 'Loisirs & proches', tab: 'Proches',        icon: 'users',            sub: 'Amis, famille, sorties et idées d’activités', life: true },
   courses:   { label: 'Courses',                  icon: 'shopping-cart',    sub: 'Ta liste, rangée par rayon', life: true },
   forme:     { label: 'Sport & repas',            icon: 'dumbbell',         sub: 'Séances, menus, bonnes habitudes et poids', life: true },
-  projets:   { label: 'Projets & voyages',        icon: 'rocket',           sub: 'Projets de l’année, démarches et voyages, étape par étape', life: true },
+  projets:   { label: 'Projets & voyages', tab: 'Projets',        icon: 'rocket',           sub: 'Projets de l’année, démarches et voyages, étape par étape', life: true },
   minitaku:  { label: 'Minitaku',                 icon: 'store',            sub: 'Salons, préparatifs, choses à faire et idées', life: true },
   carnet:    { label: 'Carnet',                   icon: 'notebook-pen',     sub: 'Infos utiles et notes libres', life: true },
   settings:  { label: 'Paramètres',               icon: 'settings',         sub: 'Apparence, alertes, sauvegarde et export' },
@@ -2271,44 +2276,76 @@ function navBadge(key) {
   if (!cats) return 0;
   return liveItems().filter(i => cats.includes(i.cat) && isUrgent(i)).length;
 }
-function navLink(key) {
-  const v = VIEWS[key], on = ui.view === key, n = navBadge(key);
-  return `<a href="#/${key}" data-action="nav" data-view="${key}" class="nav-item ${on ? 'on' : ''}" title="${esc(v.label)}" ${on ? 'aria-current="page"' : ''}>
-    <i data-lucide="${v.icon}" class="h-[18px] w-[18px] shrink-0"></i><span class="nav-label truncate">${esc(v.label)}</span>
-    ${n ? `<span class="nav-badge ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white" title="${n} urgent(s)">${n}</span>` : ''}
+/* Espaces : la barre du bas (téléphone) et la barre latérale (ordinateur) ; leurs pages sont les onglets du haut */
+const SPACES = {
+  accueil:   { label: 'Accueil',   icon: 'house',         tabs: ['semaine', 'overview', 'timeline'] },
+  echeances: { label: 'Échéances', icon: 'list-checks',   tabs: ['all', 'routines', 'vehicules', 'contrats', 'logement', 'admin'] },
+  vie:       { label: 'Vie perso', icon: 'heart',         tabs: ['loisirs', 'forme', 'projets', 'minitaku', 'carnet'] },
+  courses:   { label: 'Courses',   icon: 'shopping-cart', tabs: ['courses'] },
+  reglages:  { label: 'Réglages',  icon: 'settings',      tabs: ['settings', 'questionnaire'] },
+};
+const spaceOf = v => Object.keys(SPACES).find(s => SPACES[s].tabs.includes(v)) || 'accueil';
+const tabLabel = k => VIEWS[k].tab || VIEWS[k].label;
+/* Ordre enregistré des onglets d'un espace (repris de l'ancien menu « Pilotage » ou « Modules »), complété des onglets ajoutés depuis */
+const OLD_GROUP = { accueil: 'pilotage', echeances: 'modules' };
+function navOrder(g) {
+  const def = SPACES[g].tabs, o = state.settings.navOrder || {}, old = o[OLD_GROUP[g]];
+  const saved = (o[g] || (old ? [def[0], ...old] : [])).filter((k, i, a) => def.includes(k) && a.indexOf(k) === i);
+  return [...saved, ...def.filter(k => !saved.includes(k))];
+}
+function spaceBadge(s) {
+  if (s === 'echeances') return liveItems().filter(isUrgent).length;
+  if (s === 'courses') return state.life.shopping.filter(i => !i.done).length;
+  return s === 'vie' ? sum(SPACES.vie.tabs.map(navBadge)) : 0;
+}
+/* Dernier onglet ouvert dans chaque espace (propre à l'appareil) : on y revient en touchant l'espace */
+const LAST_KEY = 'lifehomehub.onglets.v1';
+const lastTab = (() => { try { const o = JSON.parse(localStorage.getItem(LAST_KEY)); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } })();
+function keepLastTab(v) {
+  const g = spaceOf(v); if (lastTab[g] === v) return;
+  lastTab[g] = v; try { localStorage.setItem(LAST_KEY, JSON.stringify(lastTab)); } catch (e) {}
+}
+/* Toucher l'espace déjà ouvert : remonte en haut, puis revient à son premier onglet */
+function goSpace(g) {
+  const tabs = navOrder(g), m = fEl('main');
+  if (spaceOf(ui.view) !== g) return nav(tabs.includes(lastTab[g]) ? lastTab[g] : tabs[0]);
+  if (m.scrollTop > 40 || ui.view === tabs[0] || ui.note) { if (ui.note) nav(ui.view); else m.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  nav(tabs[0]);
+}
+function spaceLink(s) {
+  const S = SPACES[s], on = spaceOf(ui.view) === s, n = spaceBadge(s), tabs = navOrder(s);
+  return `<a href="#/${tabs[0]}" data-action="space" data-space="${s}" class="nav-item ${on ? 'on' : ''}" title="${esc(S.label)}" ${on ? 'aria-current="page"' : ''}>
+    <i data-lucide="${S.icon}" class="h-[18px] w-[18px] shrink-0"></i>
+    <span class="nav-label min-w-0 leading-tight"><span class="block truncate">${esc(S.label)}</span>${tabs.length > 1 ? `<span class="block truncate text-[11px] font-medium muted">${tabs.map(k => esc(tabLabel(k))).join(' · ')}</span>` : ''}</span>
+    ${n ? `<span class="nav-badge ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white" title="${n} à traiter">${n}</span>` : ''}
   </a>`;
 }
-const NAV_GROUPS = { pilotage: ['semaine', 'overview', 'all', 'timeline', 'questionnaire'], modules: ['routines', 'vehicules', 'contrats', 'logement', 'admin'], vie: ['loisirs', 'courses', 'forme', 'projets', 'minitaku', 'carnet'] };
-/* Ordre enregistré, complété par les onglets ajoutés depuis et purgé des onglets disparus */
-function navOrder(g) {
-  const saved = (state.settings.navOrder || {})[g] || [];
-  const def = NAV_GROUPS[g];
-  const order = [...saved.filter(k => def.includes(k)), ...def.filter(k => !saved.includes(k))];
-  // l'accueil « Ma semaine », ajouté après coup, passe en tête tant que l'ordre n'a pas été réenregistré
-  return g === 'pilotage' && !saved.includes('semaine') ? ['semaine', ...order.filter(k => k !== 'semaine')] : order;
-}
+/* Barre latérale (ordinateur seulement) : les quatre espaces, Réglages en bas */
 function renderSidebar() {
   const aside = fEl('sidebar'), collapsed = state.settings.collapsed;
   aside.classList.toggle('is-collapsed', collapsed);
-  aside.classList.toggle('open', ui.mobileNav);
-  const sec = t => `<p class="nav-label px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-[.14em] muted">${t}</p>`;
   aside.innerHTML = `
     <div class="brand flex h-16 shrink-0 items-center gap-3 px-4">
       <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-600 text-on shadow-lg shadow-indigo-600/30"><i data-lucide="house" class="h-5 w-5"></i></span>
       <div class="nav-label min-w-0 leading-tight"><div class="font-extrabold tracking-tight">Life &amp; Home</div><div class="text-[11px] font-medium muted">Hub du quotidien</div></div>
-      <button type="button" class="icon-btn ml-auto lg:hidden" data-action="close-nav" aria-label="Fermer le menu"><i data-lucide="x" class="h-5 w-5"></i></button>
     </div>
-    <nav class="flex-1 space-y-1 overflow-y-auto px-3 pb-3">
-      ${sec('Pilotage')}<div data-nav-group="pilotage">${navOrder('pilotage').map(navLink).join('')}</div>
-      ${sec('Modules')}<div data-nav-group="modules">${navOrder('modules').map(navLink).join('')}</div>
-      ${sec('Vie perso')}<div data-nav-group="vie">${navOrder('vie').map(navLink).join('')}</div>
-      ${collapsed ? '' : '<p class="nav-label hidden px-3 pt-3 text-[10px] muted lg:block">Glisse un onglet pour changer l’ordre</p>'}
-    </nav>
+    <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-3">${['accueil', 'echeances', 'vie', 'courses'].map(spaceLink).join('')}</nav>
     <div class="side-bottom flex shrink-0 items-center gap-1 border-t border-slate-200/70 p-3 dark:border-white/[0.06]">
-      <div class="min-w-0 flex-1">${navLink('settings')}</div>
-      <button type="button" class="icon-btn lg:hidden" data-action="theme" aria-label="${isDark() ? 'Passer en mode clair' : 'Passer en mode sombre'}"><i data-lucide="${isDark() ? 'sun' : 'moon'}" class="h-[18px] w-[18px]"></i></button>
-      <button type="button" class="icon-btn hidden lg:grid" data-action="collapse" title="${collapsed ? 'Déplier' : 'Replier'} le menu" aria-label="${collapsed ? 'Déplier' : 'Replier'} le menu"><i data-lucide="${collapsed ? 'panel-left-open' : 'panel-left-close'}" class="h-[18px] w-[18px]"></i></button>
+      <div class="min-w-0 flex-1">${spaceLink('reglages')}</div>
+      <button type="button" class="icon-btn" data-action="collapse" title="${collapsed ? 'Déplier' : 'Replier'} le menu" aria-label="${collapsed ? 'Déplier' : 'Replier'} le menu"><i data-lucide="${collapsed ? 'panel-left-open' : 'panel-left-close'}" class="h-[18px] w-[18px]"></i></button>
     </div>`;
+}
+/* Onglets du haut : les pages de l'espace ouvert (glissables sur ordinateur pour changer l'ordre) */
+function renderSubtabs() {
+  const g = spaceOf(ui.view), tabs = navOrder(g), el = fEl('subtabs');
+  el.classList.toggle('hidden', tabs.length < 2);
+  el.setAttribute('aria-label', 'Onglets : ' + SPACES[g].label);
+  el.innerHTML = tabs.length < 2 ? '' : `<div class="subtabs" data-nav-group="${g}">${tabs.map(k => {
+    const on = k === ui.view, n = navBadge(k);
+    return `<a href="#/${k}" class="stab ${on ? 'on' : ''}" data-action="nav" data-view="${k}" ${on ? 'aria-current="page"' : ''}>${esc(tabLabel(k))}${n ? `<span class="stab-n">${n}</span>` : ''}</a>`;
+  }).join('')}</div>`;
+  const row = el.firstElementChild, on = row && row.querySelector('.stab.on');
+  if (on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; // l'onglet ouvert reste visible
 }
 function renderHeader() {
   const v = VIEWS[ui.view];
@@ -2321,6 +2358,9 @@ function renderHeader() {
   const tb = fEl('theme-btn');
   tb.innerHTML = `<i data-lucide="${isDark() ? 'sun' : 'moon'}" class="h-[18px] w-[18px]"></i>`;
   tb.title = isDark() ? 'Passer en mode clair' : 'Passer en mode sombre';
+  const on = spaceOf(ui.view) === 'reglages', gear = fEl('gear');
+  gear.classList.toggle('text-indigo-600', on); gear.classList.toggle('dark:text-indigo-300', on);
+  if (on) gear.setAttribute('aria-current', 'page'); else gear.removeAttribute('aria-current');
   document.title = (n ? `(${n}) ` : '') + 'Life & Home Hub';
 }
 function viewHTML(v) {
@@ -2348,19 +2388,17 @@ function renderView() {
   if (ui.hit) { const h = ui.hit; ui.hit = null; setTimeout(() => SEARCH.focusHit(h), 90); }
   if (ui.recap) { const k = ui.recap; ui.recap = ''; setTimeout(() => { const el = fEl('view').querySelector(`[data-keep="${CSS.escape(k)}"]`); const now = el && el.querySelector('details[open] [data-now]'); if (el) SEARCH.flash(now || el, now ? 'center' : 'start'); }, 90); }
 }
-/* Barre du bas (téléphone et tablette) : les trois vues du quotidien, l'ajout et le menu complet */
+/* Barre du bas (téléphone et tablette) : les quatre espaces autour de l'ajout ; Réglages est dans l'en-tête */
 function renderTabbar() {
-  const urgent = liveItems().filter(isUrgent).length, shop = state.life.shopping.filter(i => !i.done).length;
-  const tab = (view, icon, label, n = 0) => { const on = ui.view === view; return `<button type="button" class="tab ${on ? 'on' : ''}" data-action="tab" data-view="${view}" ${on ? 'aria-current="page"' : ''}><i data-lucide="${icon}" class="h-[22px] w-[22px]"></i><span>${label}</span>${n ? `<span class="tab-badge">${n}</span>` : ''}</button>`; };
-  const other = !['semaine', 'all', 'courses'].includes(ui.view);
+  const cur = spaceOf(ui.view);
+  const tab = s => { const S = SPACES[s], on = cur === s, n = spaceBadge(s); return `<a href="#/${navOrder(s)[0]}" class="tab ${on ? 'on' : ''}" data-action="space" data-space="${s}" ${on ? 'aria-current="page"' : ''}><span class="tab-ic"><i data-lucide="${S.icon}" class="h-[22px] w-[22px]"></i></span><span>${S.label}</span>${n ? `<span class="tab-badge">${n}</span>` : ''}</a>`; };
   fEl('tabbar').innerHTML = `<div class="mx-auto grid max-w-lg grid-cols-5 items-center px-1">
-    ${tab('semaine', 'calendar-days', 'Semaine')}${tab('all', 'list-checks', 'Échéances', urgent)}
+    ${tab('accueil')}${tab('echeances')}
     <div class="grid place-items-center"><button type="button" class="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-600 text-on shadow-lg shadow-indigo-600/40 transition active:scale-95" data-action="quick" aria-label="Ajouter"><i data-lucide="plus" class="h-6 w-6"></i></button></div>
-    ${tab('courses', 'shopping-cart', 'Courses', shop)}
-    <button type="button" class="tab ${other ? 'on' : ''}" data-action="open-nav" aria-label="Ouvrir le menu"><i data-lucide="layout-grid" class="h-[22px] w-[22px]"></i><span>Menu</span></button>
+    ${tab('vie')}${tab('courses')}
   </div>`;
 }
-function renderAll() { renderSidebar(); renderHeader(); renderTabbar(); renderView(); appBadge(); }
+function renderAll() { renderSidebar(); renderHeader(); renderSubtabs(); renderTabbar(); renderView(); appBadge(); }
 /* Nombre d'urgences sur l'icône de l'application installée */
 let badgeN = -1;
 function appBadge() {
@@ -2369,27 +2407,27 @@ function appBadge() {
   (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 
-/* Glisser-déposer des onglets de la barre latérale (souris et tactile), à l'intérieur de leur section */
+/* Glisser-déposer des onglets du haut à la souris, pour changer leur ordre (au doigt, la rangée défile) */
 (function navDrag() {
-  const aside = fEl('sidebar');
-  let drag = null; // { el, group, startY, moved, id }
-  aside.addEventListener('pointerdown', e => {
-    const a = e.target.closest('[data-nav-group] .nav-item');
-    if (!a || e.button > 0 || !window.matchMedia('(min-width: 1024px)').matches) return; // dans le menu du téléphone, le doigt fait défiler
-    drag = { el: a, group: a.parentElement, startY: e.clientY, moved: false, id: e.pointerId };
+  const bar = fEl('subtabs');
+  let drag = null; // { el, group, startX, moved, id }
+  bar.addEventListener('pointerdown', e => {
+    const a = e.target.closest('[data-nav-group] .stab');
+    if (!a || e.button > 0 || e.pointerType !== 'mouse') return;
+    drag = { el: a, group: a.parentElement, startX: e.clientX, moved: false, id: e.pointerId };
   });
-  aside.addEventListener('pointermove', e => {
+  bar.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.moved) {
-      if (Math.abs(e.clientY - drag.startY) < 6) return;
+      if (Math.abs(e.clientX - drag.startX) < 6) return;
       drag.moved = true;
-      try { aside.setPointerCapture(e.pointerId); } catch (_) {}
+      try { bar.setPointerCapture(e.pointerId); } catch (_) {}
       drag.el.classList.add('ring-2', 'ring-indigo-500/60', 'opacity-80');
       document.body.style.userSelect = 'none';
     }
     e.preventDefault();
     const sibs = [...drag.group.children].filter(x => x !== drag.el);
-    const after = sibs.find(x => { const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    const after = sibs.find(x => { const r = x.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
     drag.group.insertBefore(drag.el, after || null);
   });
   const end = e => {
@@ -2402,14 +2440,13 @@ function appBadge() {
     const g = d.group.dataset.navGroup;
     state.settings.navOrder = { ...(state.settings.navOrder || {}), [g]: [...d.group.children].map(x => x.dataset.view) };
     save();
-    renderSidebar();
-    icons();
+    renderSidebar(); renderSubtabs(); renderTabbar(); icons();
   };
   let blockClickUntil = 0;
-  aside.addEventListener('click', ev => { if (Date.now() < blockClickUntil) { ev.preventDefault(); ev.stopPropagation(); } }, true);
-  aside.addEventListener('pointerup', end);
-  aside.addEventListener('pointercancel', end);
-  aside.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.nav-item')) e.preventDefault(); });
+  bar.addEventListener('click', ev => { if (Date.now() < blockClickUntil) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+  bar.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.stab')) e.preventDefault(); });
 })();
 
 function route() {
@@ -2420,6 +2457,7 @@ function route() {
   const prev = ui.view, was = ui.note;
   ui.view = VIEWS[v] ? v : 'semaine';
   ui.note = v === 'carnet' && note ? cleanId(note) : '';
+  keepLastTab(ui.view);
   if (ui.note !== was) LIFE.closeForms();
   ui.animate = prev !== ui.view || !ui.booted;
   renderAll();
@@ -2430,26 +2468,14 @@ function nav(view, opts = {}) {
   ui.status = opts.status || 'all';
   ui.cat = 'all'; ui.filters = false; ui.month = 0; ui.weekDay = '';
   LIFE.closeForms(); if (ui.hit) LIFE.reveal(view, ui.hit);
-  setMobileNav(false);
   const h = '#/' + view + (opts.note ? '/' + opts.note : '');
   if (location.hash !== h) location.hash = h; else route();
 }
-/* Feuille du menu : un glissement vers le bas la referme */
-(function sheetClose() {
-  const aside = fEl('sidebar'); let y0 = null;
-  aside.addEventListener('touchstart', e => { const sc = aside.querySelector('nav'); y0 = sc && sc.scrollTop > 0 && sc.contains(e.target) ? null : e.touches[0].clientY; }, { passive: true });
-  aside.addEventListener('touchend', e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 70) setMobileNav(false); y0 = null; }, { passive: true });
-})();
 /* Recherche repliée derrière la loupe sur téléphone */
 function setSearch(open) {
   fEl('search-wrap').classList.toggle('hidden', !open);
   fEl('search-btn').setAttribute('aria-expanded', open);
   if (open) fEl('search').focus(); else if (ui.q) clearSearch();
-}
-function setMobileNav(open) {
-  ui.mobileNav = open;
-  fEl('sidebar').classList.toggle('open', open);
-  fEl('nav-overlay').classList.toggle('hidden', !open);
 }
 /* Couleurs affichées : « clair », ou le thème sombre choisi */
 const lookOf = () => (state.settings.theme === 'light' ? 'clair' : state.settings.look);
@@ -2714,7 +2740,6 @@ function quickSubmit() {
 }
 /* Feuille « Ajouter » (le « + » du téléphone, le bouton flottant ou la touche A sur l'ordinateur) */
 function openQuick(text = '') {
-  setMobileNav(false);
   formCtx = { quick: true };
   fEl('modal-root').innerHTML = `<div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="quick-title">
     <div class="modal-backdrop absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-action="close-modal"></div>
@@ -3218,8 +3243,7 @@ document.addEventListener('click', e => {
     case 'forme': ui.forme = v; if (el.dataset.recap) LIFE.openRecap(el.dataset.recap); nav('forme'); break;
     case 'home': if (HOMES[v]) { state.settings.home = v; save(); renderView(); } break;
     case 'collapse': state.settings.collapsed = !state.settings.collapsed; save(); renderSidebar(); icons(); break;
-    case 'open-nav': setMobileNav(true); break;
-    case 'tab': e.preventDefault(); nav(el.dataset.view); break;
+    case 'space': e.preventDefault(); goSpace(el.dataset.space); break;
     case 'quick': openQuick(); break;
     case 'quick-item': { // la première ligne écrite pré-remplit la fiche complète
       const q = fEl('quick-text') ? smartParse(fEl('quick-text').value)[0] : null, r = q && q.kind === 'rdv' ? q : null;
@@ -3230,7 +3254,6 @@ document.addEventListener('click', e => {
       break;
     }
     case 'toggle-search': setSearch(fEl('search-wrap').classList.contains('hidden')); break;
-    case 'close-nav': setMobileNav(false); break;
     case 'clear-search': clearSearch(); break;
     case 'close-modal': closeModal(); break;
     case 'pick-cat': if (formCtx) syncCat(v, !formCtx.id); break;
@@ -3303,7 +3326,6 @@ document.addEventListener('keydown', e => {
     if (fEl('pop-root')) closePop();
     else if (confirmResolve) confirmResolve(false);
     else if (formCtx) closeModal();
-    else if (ui.mobileNav) setMobileNav(false);
     else if (t && t.id === 'search') { if (ui.q) clearSearch(); t.blur(); }
     return;
   }
@@ -4972,7 +4994,7 @@ const LIFE = (() => {
 
   /* Fenêtres : fiche d'un article, liste, ordre des rayons */
   function sheet(title, body, ctx = {}) {
-    setMobileNav(false); formCtx = { course: '', ...ctx };
+    formCtx = { course: '', ...ctx };
     fEl('modal-root').innerHTML = `<div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="course-title">
       <div class="modal-backdrop absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-action="close-modal"></div>
       <div class="modal-panel relative max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-pop sm:rounded-3xl">
@@ -5653,8 +5675,8 @@ const LIFE = (() => {
 const state = load();
 const firstRun = !!state.seeded;
 delete state.seeded;
-const ui = { view: null, q: '', hit: null, status: 'all', cat: 'all', sort: 'date', mode: state.settings.listMode === 'table' ? 'table' : 'cards', mobileNav: false, weekOff: 0, note: '', animate: true, booted: false };
-if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, ficheHTML, periodOf, wear, passStatus, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, costText, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, FILES, parseQuick, guessCat, smartLine, smartParse, smartText, smartApply, hourText, fmtWhen, UPDATE, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
+const ui = { view: null, q: '', hit: null, status: 'all', cat: 'all', sort: 'date', mode: state.settings.listMode === 'table' ? 'table' : 'cards', weekOff: 0, note: '', animate: true, booted: false };
+if (window.__HUB_TEST__) { window.__HUB_TEST__({ state, ui, ficheHTML, periodOf, wear, passStatus, fmt, parse, today, addDays, addPeriod, daysBetween, normalize, parseState, statusOf, rollAuto, applyDone, applyPostpone, buildProjection, annualCost, costText, odoOf, kmInfo, kmStatus, kmLead, odoEstimate, relLabel, trackLine, viewHTML, VIEWS, SPACES, spaceOf, navOrder, seed, demoSplit, demoBatch, Q, meterSeries, meterStats, priceRise, logPrice, normalizeOdo, exportData, copiesToPrune, cancelInfo, cancelWatch, normContract, LIFE, SEARCH: typeof SEARCH === 'undefined' ? null : SEARCH, merge3, agendaOf, SYNC, FILES, parseQuick, guessCat, smartLine, smartParse, smartText, smartApply, hourText, fmtWhen, UPDATE, NOTIFY: typeof NOTIFY === 'undefined' ? null : NOTIFY }); return; }
 { const a = rollAuto(), b = LIFE.roll(), c = !state.settings.since; if (c) state.settings.since = Date.now(); if (a || b || c || firstRun) save(); }
 applyTheme();
 if (!location.hash) history.replaceState(null, '', '#/semaine');
