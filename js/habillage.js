@@ -101,26 +101,24 @@ function renderHeader() {
   document.title = (n ? `(${n}) ` : '') + 'Life & Home Hub';
 }
 function viewHTML(v) {
-  let html, mount = null;
+  let html;
   if (v === 'semaine') html = LIFE.weekView();
   else if (v === 'overview') html = viewOverview();
   else if (v === 'all') html = viewAll();
   else if (v === 'timeline') html = viewTimeline();
   else if (v === 'settings') html = viewSettings();
   else if (v === 'questionnaire') html = Q.view();
-  else if (VIEWS[v].life) { html = LIFE.view(v); if (v === 'forme') mount = LIFE.mountWeight; }
-  else { html = viewModule(v); if (v === 'contrats') mount = mountMeters; }
+  else if (VIEWS[v].life) html = LIFE.view(v);
+  else html = viewModule(v);
   // « Toutes les échéances » place déjà ce bloc elle-même ; partout ailleurs il vient en tête
   if (v !== 'all' && ui.q.trim()) html = SEARCH.block(ui.q) + html;
-  return { html, mount };
+  return { html };
 }
 function renderView() {
-  destroyCharts();
-  const v = ui.view, { html, mount } = viewHTML(v);
+  const v = ui.view, { html } = viewHTML(v);
   fEl('fab').classList.add('lg:grid'); // sur téléphone et tablette, le « + » est dans la barre du bas
   fEl('view').innerHTML = `<div class="${ui.animate ? 'view-enter' : ''}">${html}</div>`;
   ui.animate = false;
-  if (mount && window.Chart) mount();
   icons();
   if (ui.hit) { const h = ui.hit; ui.hit = null; setTimeout(() => SEARCH.focusHit(h), 90); }
   if (ui.recap) { const k = ui.recap; ui.recap = ''; setTimeout(() => { const el = fEl('view').querySelector(`[data-keep="${CSS.escape(k)}"]`); const now = el && el.querySelector('details[open] [data-now]'); if (el) SEARCH.flash(now || el, now ? 'center' : 'start'); }, 90); }

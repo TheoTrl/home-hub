@@ -32,8 +32,6 @@ function boot() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service worker indisponible', e));
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('preload')));
-  /* Les graphiques mesurent le texte : on les redessine une fois la police chargée */
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (charts.length && !formCtx) renderView(); });
   cleanDemo();
   if (firstRun) setTimeout(() => toast('Bienvenue dans ton hub !', 'Il est vide pour l’instant : lance le questionnaire ou ajoute ta première échéance.', null, 'info'), 700);
   /* Rafraîchit les statuts si la page reste ouverte (changement de jour) */

@@ -432,24 +432,14 @@ const LIFE = (() => {
         ${w ? `<div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1"><span class="text-2xl font-extrabold tabular-nums">${nf1.format(w.avg)} kg</span><span class="text-xs muted">${[w.list.length > 1 ? `${signed(w.avg - w.start)} kg depuis le début` : 'Point de départ', w.perWeek != null ? `${signed(w.perWeek)} kg par semaine` : '', w.goal ? (w.left > 0 ? `encore ${nf1.format(w.left)} kg` : 'objectif atteint, bravo !') : ''].filter(Boolean).join(' · ')}</span></div>
         ${w.goal ? `<div class="mt-2 flex">${bar(w.ratio, 'bg-emerald-500')}</div>` : ''}
         ${ADVICE[w.advice] ? `<p class="mt-3 flex items-start gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm">${ic(ADVICE[w.advice][0], 'mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400')}${ADVICE[w.advice][1]}</p>` : ''}
-        ${w.list.length > 1 ? '<div class="mt-4 h-40"><canvas id="ch-poids" role="img" aria-label="Courbe du poids"></canvas></div>' : ''}` : ''}
+        ${w.list.length > 1 ? `<div class="mt-4">${weightChart(w)}</div>` : ''}` : ''}
         ${rows.length ? `<div class="mt-4 text-center text-[11px] font-semibold muted ${cols}"><span class="text-left">Pesée du</span><span>Poids</span><span>Taille</span></div>` : ''}
         <div class="mt-1.5 space-y-1.5">${rows.slice(0, 4).map(row).join('') || '<p class="text-sm muted">Aucune pesée pour l’instant.</p>'}</div>
         ${rows.length > 4 ? `<details class="mt-3" ${keep('poids-old')}><summary class="flex cursor-pointer select-none items-center gap-2 text-xs font-semibold muted">${ic('history', 'h-3.5 w-3.5')}Pesées précédentes (${rows.length - 4})${ic('chevron-down', 'chev h-3.5 w-3.5 transition')}</summary><div class="mt-2 space-y-1.5">${rows.slice(4).map(row).join('')}</div></details>` : ''}
       </section>`;
   }
-  function mountWeight() {
-    const c = document.getElementById('ch-poids'), w = c && weightStats(); if (!w) return;
-    const ps = w.list.slice(-60), line = (label, data, more) => ({ label, data, pointRadius: 0, ...more });
-    charts.push(new Chart(c, {
-      type: 'line',
-      data: { labels: ps.map(p => dfDay.format(parse(p.d))), datasets: [
-        line('Poids', ps.map(p => num(p.kg)), { borderColor: '#10b981', backgroundColor: hexA('#10b981', 0.12), fill: true, tension: 0.3, pointRadius: 3 }),
-        ...(w.goal ? [line('Objectif', ps.map(() => w.goal), { borderColor: '#94a3b8', borderDash: [5, 5], borderWidth: 1.5 })] : []),
-      ] },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 6 } }, y: { border: { display: false }, ticks: { maxTicksLimit: 5 } } },
-        plugins: { legend: { display: false }, tooltip: { ...tooltipStyle(), callbacks: { label: i => ` ${i.dataset.label} : ${nf1.format(i.raw)} kg` } } } },
-    }));
+  function weightChart(w) {
+    return svgChart(w.list.slice(-60).map(p => ({ x: dfDay.format(parse(p.d)), y: num(p.kg), tip: `${fmtDate(p.d)} : ${nf1.format(num(p.kg))} kg` })), { color: '#10b981', goal: w.goal, area: true, label: 'Courbe du poids' });
   }
   /* Compléments : un rond « pris aujourd'hui », la régularité des 7 derniers jours ; un clic ouvre la fiche */
   function takeSupp(id, on) {
@@ -1594,5 +1584,5 @@ const LIFE = (() => {
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
   readSteps();
-  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, mountWeight, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
+  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
 })();

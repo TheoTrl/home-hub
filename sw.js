@@ -1,7 +1,7 @@
 /* Hors ligne pour l'application installée : la page est servie depuis le réseau quand il répond
    (pour toujours avoir la dernière version), sinon depuis la copie gardée ici. */
-const CACHE = 'lifehomehub-v6';
-const FILES = ['life-home-hub.html', ...['base', 'stockage', 'composants', 'vues', 'habillage', 'formulaire', 'actions', 'questionnaire', 'vie', 'demarrage'].map(f => `js/${f}.js`), 'manifest.webmanifest', 'icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'vendor/tailwind.js', 'vendor/chart.umd.min.js', 'vendor/lucide.min.js',
+const CACHE = 'lifehomehub-v7';
+const FILES = ['life-home-hub.html', ...['base', 'stockage', 'composants', 'vues', 'habillage', 'formulaire', 'actions', 'questionnaire', 'vie', 'demarrage'].map(f => `js/${f}.js`), 'manifest.webmanifest', 'icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'hub.css', 'vendor/icones.js',
   'vendor/fonts/fonts.css', 'vendor/fonts/plus-jakarta-sans-latin.woff2', 'vendor/fonts/plus-jakarta-sans-latin-ext.woff2'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
@@ -27,8 +27,8 @@ self.addEventListener('fetch', e => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
   });
-  // bibliothèques, polices, icônes : tout de suite depuis la copie gardée ici, rafraîchie derrière pour la fois suivante
-  if (/\/(vendor|icons)\//.test(req.url)) { net.catch(() => {}); e.respondWith(kept().then(r => r || net)); return; }
+  // polices et images de l'icône : tout de suite depuis la copie gardée ici, rafraîchie derrière pour la fois suivante
+  if (/\/(vendor\/fonts|icons)\//.test(req.url)) { net.catch(() => {}); e.respondWith(kept().then(r => r || net)); return; }
   // réseau lent (téléphone) : au bout de 2,5 secondes, la copie gardée ici prend le relais
   const slow = new Promise(r => setTimeout(r, 2500)).then(kept).then(c => c || net);
   e.respondWith(Promise.race([net, slow]).catch(() => kept().then(r => r || caches.match('life-home-hub.html'))));

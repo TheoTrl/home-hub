@@ -177,21 +177,13 @@ function meterPanel(scope) {
   if (!ms.length) return `<p class="-mt-4 mb-8 flex items-start gap-2 text-xs muted"><i data-lucide="info" class="mt-0.5 h-3.5 w-3.5 shrink-0"></i>Note l’index du compteur en validant « Fait » sur un relevé : dès le deuxième, le hub affiche ta consommation par mois et son évolution.</p>`;
   return `<section class="mb-8"><h2 class="mb-4 flex items-center gap-2 font-bold"><i data-lucide="chart-line" class="h-[18px] w-[18px] text-teal-500"></i>Consommation</h2><div class="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">${ms.map(it => {
     const s = meterStats(it), u = meterUnit(it), last = meterSeries(it).slice(-1)[0];
-    return `<section class="card p-5"><div class="mb-3 flex items-start justify-between gap-3"><div class="min-w-0"><h3 class="truncate font-semibold">${esc(cap(it.title.replace(/^relevé\s+(du\s+)?(compteur\s+)?/i, '')))}</h3><p class="text-xs muted">Dernière période : ${nfInt.format(Math.round(last.used))}${u ? ' ' + u : ''} en ${last.days} j</p></div><div class="text-right"><div class="text-lg font-extrabold tabular-nums">${nfInt.format(Math.round(s.perMonth))}</div><div class="text-[11px] muted">${u || 'unités'} / mois</div></div></div><div class="h-40"><canvas id="ch-meter-${esc(it.id)}" role="img" aria-label="Consommation par mois de ${esc(it.title)}"></canvas></div></section>`;
+    return `<section class="card p-5"><div class="mb-3 flex items-start justify-between gap-3"><div class="min-w-0"><h3 class="truncate font-semibold">${esc(cap(it.title.replace(/^relevé\s+(du\s+)?(compteur\s+)?/i, '')))}</h3><p class="text-xs muted">Dernière période : ${nfInt.format(Math.round(last.used))}${u ? ' ' + u : ''} en ${last.days} j</p></div><div class="text-right"><div class="text-lg font-extrabold tabular-nums">${nfInt.format(Math.round(s.perMonth))}</div><div class="text-[11px] muted">${u || 'unités'} / mois</div></div></div>${meterChart(it)}</section>`;
   }).join('')}</div></section>`;
 }
-function mountMeters() {
-  const tt = tooltipStyle();
-  for (const it of metersWithData(scoped(['compteur']))) {
-    const c = fEl('ch-meter-' + it.id); if (!c) continue;
-    const ser = meterSeries(it).slice(-12), u = meterUnit(it), col = catColor('compteur');
-    charts.push(new Chart(c, {
-      type: 'bar',
-      data: { labels: ser.map(p => dfShort.format(parse(p.to)).replace(/ \d{4}$/, '')), datasets: [{ data: ser.map(p => Math.round(p.perMonth)), backgroundColor: hexA(col, 0.75), borderRadius: 4, maxBarThickness: 28 }] },
-      options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false }, border: { display: false } }, y: { beginAtZero: true, border: { display: false }, ticks: { maxTicksLimit: 4 } } },
-        plugins: { legend: { display: false }, tooltip: { ...tt, callbacks: { title: i => { const p = ser[i[0].dataIndex]; return `Du ${fmtDate(p.from)} au ${fmtDate(p.to)}`; }, label: i => { const p = ser[i.dataIndex]; return ` ${nfInt.format(Math.round(p.used))}${u ? ' ' + u : ''} en ${p.days} j · ≈ ${nfInt.format(i.raw)}${u ? ' ' + u : ''}/mois`; } } } } },
-    }));
-  }
+function meterChart(it) {
+  const ser = meterSeries(it).slice(-12), u = meterUnit(it), un = u ? ' ' + u : '';
+  return svgChart(ser.map(p => ({ x: dfShort.format(parse(p.to)).replace(/ \d{4}$/, ''), y: Math.round(p.perMonth), tip: `Du ${fmtDate(p.from)} au ${fmtDate(p.to)} : ${nfInt.format(Math.round(p.used))}${un} en ${p.days} j · ≈ ${nfInt.format(Math.round(p.perMonth))}${un}/mois` })),
+    { type: 'bar', color: catColor('compteur'), label: 'Consommation par mois de ' + it.title });
 }
 
 /* Part de l'intervalle déjà écoulée, en temps ou en kilomètres (la plus avancée des deux) */
@@ -453,12 +445,46 @@ const NOTIFY = (() => {
 /* ============================================================
    Graphiques
    ============================================================ */
-let charts = [];
-function destroyCharts() { charts.forEach(c => c.destroy()); charts = []; }
-function tooltipStyle() {
-  const dark = isDark();
-  Chart.defaults.font.family = '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif';
-  Chart.defaults.color = dark ? '#8b93a7' : '#64748b';
-  Chart.defaults.borderColor = dark ? 'rgba(255,255,255,.06)' : 'rgba(15,23,42,.07)';
-  return { backgroundColor: dark ? '#1b2038' : '#0f172a', titleColor: '#fff', bodyColor: '#e2e8f0', footerColor: '#fff', borderColor: dark ? 'rgba(255,255,255,.1)' : 'transparent', borderWidth: 1, padding: 10, cornerRadius: 10, boxPadding: 4, usePointStyle: true };
+/* Courbes et barres en SVG (remplace Chart.js) : dessinées avec la page, rien à monter ensuite.
+   pts : [{ x: libellé, y: nombre, tip: info-bulle }] ; o : { type: 'line' | 'bar', color, goal (ligne pointillée), area, zero (axe depuis 0), label, h (classe de hauteur) } */
+const nfTick = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(raw || 1)), f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+function svgChart(pts, o = {}) {
+  pts = pts.filter(p => Number.isFinite(p.y)); if (!pts.length) return '';
+  const bar = o.type === 'bar', n = pts.length, col = o.color || '#6366f1', goal = Number.isFinite(o.goal) ? o.goal : null;
+  const ys = pts.map(p => p.y).concat(goal === null ? [] : [goal]);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (bar || o.zero) lo = Math.min(0, lo); else { const pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.05 || 1; lo -= pad; hi += pad; }
+  if (hi === lo) hi = lo + 1;
+  const step = niceStep((hi - lo) / 3); lo = Math.floor(lo / step + 1e-9) * step; hi = Math.ceil(hi / step - 1e-9) * step;
+  const Y = v => +(100 - ((v - lo) / (hi - lo)) * 100).toFixed(2), slot = 100 / n, X = i => +(bar ? (i + 0.5) * slot : n === 1 ? 50 : (i * 100) / (n - 1)).toFixed(2);
+  const ticks = []; for (let v = lo; v <= hi + step / 2; v += step) ticks.push(+v.toFixed(6));
+  const ns = 'vector-effect="non-scaling-stroke"', grid = ticks.map(v => `<line x1="0" x2="100" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" ${ns} />`).join('');
+  let marks = '';
+  if (bar) {
+    const w = slot * Math.min(0.7, 0.09 * n);
+    marks = pts.map((p, i) => `<rect x="${(X(i) - w / 2).toFixed(2)}" y="${Math.min(Y(p.y), Y(0))}" width="${w.toFixed(2)}" height="${Math.abs(Y(0) - Y(p.y)).toFixed(2)}" fill="${col}" fill-opacity=".75" />`).join('');
+  } else {
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i)} ${Y(p.y)}`).join(' ');
+    marks = `${o.area && n > 1 ? `<path d="${line} L${X(n - 1)} 100 L${X(0)} 100 Z" fill="${col}" fill-opacity=".12" />` : ''}<path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" ${ns} />`
+      + pts.map((p, i) => (n <= 40 || i === n - 1 ? `<path d="M${X(i)} ${Y(p.y)}h0" stroke="${col}" stroke-width="6" stroke-linecap="round" ${ns} />` : '')).join('');
+  }
+  const goalLine = goal === null ? '' : `<line x1="0" x2="100" y1="${Y(goal)}" y2="${Y(goal)}" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5 5" ${ns} />`;
+  const hits = pts.map((p, i) => { const a = bar ? i * slot : i ? (X(i - 1) + X(i)) / 2 : 0, b = bar ? (i + 1) * slot : i < n - 1 ? (X(i) + X(i + 1)) / 2 : 100; return `<rect x="${a.toFixed(2)}" y="0" width="${(b - a).toFixed(2)}" height="100" fill="transparent" data-tip="${esc(p.tip || `${p.x} : ${nfTick.format(p.y)}`)}" data-tx="${X(i)}" />`; }).join('');
+  const k = Math.min(n, 5), at = new Set(Array.from({ length: k }, (_, j) => (k > 1 ? Math.round((j * (n - 1)) / (k - 1)) : 0)));
+  const xs = pts.map((p, i) => at.has(i) ? `<span class="absolute top-0 whitespace-nowrap" style="left:${X(i)}%;transform:translateX(${X(i) < 12 ? '0' : X(i) > 88 ? '-100%' : '-50%'})">${esc(p.x)}</span>` : '').join('');
+  return `<div class="chart flex gap-2 text-[11px] muted" role="img" aria-label="${esc(o.label || 'Graphique')}">
+    <div class="relative w-8 shrink-0 ${o.h || 'h-40'}">${ticks.map(v => `<span class="absolute right-0 -translate-y-1/2 tabular-nums" style="top:${Y(v)}%">${nfTick.format(v)}</span>`).join('')}</div>
+    <div class="min-w-0 flex-1"><div class="relative ${o.h || 'h-40'}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible"><g class="text-slate-900/[0.07] dark:text-white/[0.07]">${grid}</g>${goalLine}${marks}${hits}</svg>
+      <div class="chart-tip pointer-events-none absolute top-0 z-10 hidden whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white shadow-lg dark:bg-pop"></div></div>
+    <div class="relative mt-1.5 h-4">${xs}</div></div></div>`;
 }
+/* Info-bulle : au survol de la souris ou à l'appui du doigt, sur la colonne d'un point */
+function chartTip(e) {
+  const z = e.target && e.target.closest ? e.target.closest('[data-tip]') : null, box = z && z.closest('.chart');
+  document.querySelectorAll('.chart-tip:not(.hidden)').forEach(t => { if (!box || !box.contains(t)) t.classList.add('hidden'); });
+  if (!box) return;
+  const t = box.querySelector('.chart-tip'), x = +z.dataset.tx;
+  t.textContent = z.dataset.tip; t.style.left = x + '%'; t.style.transform = `translate(${x < 15 ? '0' : x > 85 ? '-100%' : '-50%'}, calc(-100% - 6px))`; t.classList.remove('hidden');
+}
+document.addEventListener('pointerover', chartTip);

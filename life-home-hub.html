@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
 <!-- Date de mise en ligne, écrite par outils/publier.sh (vide ici : pas de vérification en double-clic ni en aperçu) -->
-<meta name="hub-version" content="2026-12-15T00:05:13Z" />
+<meta name="hub-version" content="2026-12-15T00:14:19Z" />
 <style>
   /* Couleurs du hub : le thème clair, puis les trois thèmes sombres (Nuit, Noir profond, Forêt). a2 à a7 : la couleur d'accent, « on » : le texte posé dessus */
   :root { --fond: 244 245 251; --carte: 255 255 255; --pop: 255 255 255; --pop2: 255 255 255; --cote: 255 255 255; --on: 255 255 255; --a2: 199 210 254; --a3: 165 180 252; --a4: 129 140 248; --a5: 99 102 241; --a6: 79 70 229; --a7: 67 56 202; }
@@ -33,71 +33,7 @@
   // Thème appliqué avant le rendu pour éviter un flash
   (function () { try { var s = JSON.parse(localStorage.getItem('lifehomehub.v1') || '{}'); if (s.settings && s.settings.theme === 'light') document.documentElement.classList.remove('dark'); if (s.settings && /^(noir|foret)$/.test(s.settings.look)) document.documentElement.dataset.look = s.settings.look; } catch (e) {} })();
 </script>
-<script src="vendor/tailwind.js"></script>
-<script>
-  tailwind.config = {
-    darkMode: 'class',
-    theme: { extend: { fontFamily: { sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'sans-serif'] },
-      // « indigo » est la couleur d'accent du thème choisi (variables en tête de page)
-      colors: Object.assign(Object.fromEntries(['fond', 'carte', 'pop', 'pop2', 'cote', 'on'].map(k => [k, `rgb(var(--${k}) / <alpha-value>)`])), { indigo: Object.fromEntries([2, 3, 4, 5, 6, 7].map(n => [n * 100, `rgb(var(--a${n}) / <alpha-value>)`])) }) } }
-  };
-</script>
-<script src="vendor/chart.umd.min.js"></script>
-<script src="vendor/lucide.min.js"></script>
-
-<style type="text/tailwindcss">
-  @layer base {
-    body { @apply bg-fond text-slate-900 antialiased dark:text-slate-100; }
-    ::selection { @apply bg-indigo-500/30; }
-  }
-  @layer components {
-    .card { @apply rounded-2xl border border-slate-200/80 bg-white/75 shadow-sm backdrop-blur-xl dark:border-white/[0.07] dark:bg-carte dark:shadow-none; }
-    .muted { @apply text-slate-500 dark:text-slate-400; }
-    .chip { @apply inline-flex items-center gap-1 rounded-md bg-slate-900/5 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-white/[0.07] dark:text-slate-300; }
-    .pill { @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset; }
-    .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 active:scale-[.98] disabled:opacity-50; }
-    .btn-primary { @apply bg-indigo-600 text-on shadow-lg shadow-indigo-600/25 hover:bg-indigo-500; }
-    .btn-ghost { @apply text-slate-600 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:bg-white/[0.06]; }
-    .btn-soft { @apply bg-slate-900/5 text-slate-700 hover:bg-slate-900/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10; }
-    .btn-danger { @apply text-red-600 hover:bg-red-500/10 dark:text-red-400; }
-    .btn-done { @apply inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-500/25 transition hover:bg-emerald-500 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-emerald-300 dark:hover:text-white; }
-    .icon-btn { @apply grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-900/5 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white; }
-    .input { @apply w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/15 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400/60; }
-    .label { @apply mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400; }
-    .seg { @apply grid place-items-center rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-white; }
-    .seg.on { @apply bg-white text-slate-900 shadow-sm dark:bg-white/10 dark:text-white; }
-    .fchip { @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white/60 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-900 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:border-white/20 dark:hover:text-white; }
-    .fchip.on { @apply border-indigo-500 bg-indigo-600 text-on hover:text-on dark:border-indigo-400 dark:bg-indigo-600 dark:text-on; }
-    /* Choix à plusieurs boutons : période, onglets d'une page */
-    .choix { @apply mb-4 flex gap-1 rounded-2xl border border-slate-200/80 bg-white/75 p-1 dark:border-white/[0.07] dark:bg-carte; }
-    .choix > button { @apply min-h-[42px] min-w-0 flex-auto truncate rounded-xl px-1.5 text-[13px] font-bold text-slate-500 transition hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-slate-400 dark:hover:text-white sm:px-3 sm:text-sm; }
-    .choix > button.on { @apply bg-indigo-600/10 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300; }
-    /* Liste de lignes : une carte par groupe, un rond à cocher au bout de chaque ligne */
-    .groupe { @apply divide-y divide-slate-200/70 dark:divide-white/[0.06]; }
-    .ligne { @apply relative flex min-h-[3.25rem] items-center gap-3 py-1 pl-3 pr-1 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500/60; }
-    .ligne[data-action] { @apply cursor-pointer hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03]; }
-    .titre-g { @apply mb-2 flex items-baseline gap-2 px-1 text-[15px] font-bold; }
-    .titre-g > small { @apply text-[13px] font-semibold text-slate-500 dark:text-slate-400; }
-    .rond { @apply relative grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60; }
-    .rond > span { @apply grid h-[26px] w-[26px] place-items-center rounded-full border-2 border-slate-400/80 text-transparent transition; }
-    .rond:hover > span, .rond:active > span { @apply border-emerald-500 bg-emerald-500 text-white; }
-    .rond > input { @apply m-0 grid h-[26px] w-[26px] cursor-pointer appearance-none place-items-center rounded-full border-2 border-slate-400/80 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60; }
-    .rond > input:checked { @apply border-emerald-500 bg-emerald-500; }
-    .fait { @apply line-through opacity-60; }
-    .rond.s { @apply h-8 w-8; }
-    .rond.s > span, .rond.s > input { @apply h-5 w-5; }
-    .nav-item { @apply relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-900/5 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-white; }
-    .nav-item.on { @apply bg-indigo-600/10 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-white; }
-    .qopt { @apply inline-flex cursor-pointer select-none items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium transition hover:border-indigo-400 dark:border-white/10; }
-    .qopt.on { @apply border-indigo-500 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300; }
-    .qrow { @apply rounded-2xl border border-slate-200/80 p-4 transition dark:border-white/[0.07]; }
-    .qrow.on { @apply border-indigo-400/60 bg-indigo-500/[0.04]; }
-    .qchip { @apply rounded-lg bg-slate-900/5 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-indigo-500/15 hover:text-indigo-700 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:text-indigo-300; }
-    .qtip { @apply flex items-start gap-2 rounded-xl bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-200; }
-    .bare { @apply w-full min-w-0 rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-200 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-white/10 dark:focus:border-indigo-400/60 dark:focus:bg-white/[0.04]; }
-    .kbd { @apply rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 shadow-sm dark:border-white/15 dark:bg-white/5 dark:text-slate-300; }
-  }
-</style>
+<script src="vendor/icones.js"></script>
 <style>
   html.dark { color-scheme: dark; }
   select.input option, select.bare option { background: #fff; color: #0f172a; }
@@ -229,6 +165,8 @@
   .search-hit { animation: hit 2.6s ease-out; border-radius: .75rem; outline: 2px solid rgb(var(--a5) / .55); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
+<!-- Style précalculé (outils/precalcul.mjs) : après les styles maison, comme le faisait Tailwind dans le navigateur -->
+<link rel="stylesheet" href="hub.css" />
 </head>
 <body class="preload overflow-hidden font-sans">
 <noscript><p style="padding:2rem">Cette application nécessite JavaScript.</p></noscript>
