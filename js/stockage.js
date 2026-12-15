@@ -338,7 +338,26 @@ const SYNC = (() => {
     return { sha: j.sha, text: dec(b64), etag: r.headers.get('etag') };
   }
   const writeFile = (p, text, sha, message) => api(url(p), { method: 'PUT', body: JSON.stringify({ message, content: enc(text), ...(sha ? { sha } : {}) }) });
-  async function removeFile(p, message) { const f = await readFile(p); if (f.sha) await api(url(p), { method: 'DELETE', body: JSON.stringify({ message, sha: f.sha }) }); }
+  /* Suppression (sha connu : pas besoin de relire le fichier) ; 409 : une autre écriture est en cours, on réessaie */
+  async function removeFile(p, message, sha = '') {
+    if (!sha) sha = (await readFile(p)).sha; if (!sha) return;
+    for (let i = 0; i < 4; i++) {
+      const r = await api(url(p), { method: 'DELETE', body: JSON.stringify({ message, sha }) });
+      if (r.ok || r.status === 404) return;
+      if (r.status !== 409) throw fail(`GitHub a refusé la suppression (${r.status}).`);
+      await new Promise(ok => setTimeout(ok, 800 * (i + 1)));
+    }
+    throw fail('Le dépôt est occupé : réessaie dans un instant.');
+  }
+  /* Fichiers joints présents dans le dépôt (dossier pieces/), d'après l'arbre de sa dernière version */
+  async function pieces() {
+    const r = await api(`/repos/${cfg.repo}/git/trees/HEAD?recursive=1`);
+    if (r.status === 404 || r.status === 409) return []; // dépôt vide
+    if (!r.ok) throw fail(`GitHub a répondu une erreur (${r.status}).`);
+    const j = await r.json();
+    if (j.truncated) throw fail('Le dépôt contient trop de fichiers pour être vérifié d’un coup.');
+    return (Array.isArray(j.tree) ? j.tree : []).filter(x => x && x.type === 'blob' && /^pieces\/[\w-]+\/[\w.-]+$/.test(x.path || '') && !x.path.includes('..')).map(x => ({ p: x.path, sha: String(x.sha || ''), size: +x.size || 0 }));
+  }
 
   const RAW = { headers: { Accept: 'application/vnd.github.raw+json' } };
   async function readRaw(p, ref = '') {
@@ -535,7 +554,7 @@ const SYNC = (() => {
     if (!cfg) return `<p class="text-sm muted">Retrouve le même hub sur ton téléphone et ton PC. Les données passent par ton dépôt GitHub privé ; une clé par appareil, à coller une seule fois.</p>${error ? `<p class="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">${esc(error)}</p>` : ''}${form}`;
     const V = { ok: ['cloud', 'text-emerald-600 dark:text-emerald-400', 'Synchronisation active'], sync: ['refresh-cw', 'text-indigo-500', 'Synchronisation en cours…'], idle: ['cloud', 'muted', 'Synchronisation active'], offline: ['cloud-off', 'text-amber-600 dark:text-amber-300', 'Hors ligne'], error: ['cloud-alert', 'text-red-600 dark:text-red-400', 'Synchronisation impossible'] }[status] || ['cloud', 'muted', 'Synchronisation'];
     const sub = status === 'error' ? esc(error) : status === 'offline' ? 'Tu peux continuer : les changements partiront au retour d’internet.' : `Dernier passage : ${when()} · cet appareil : ${esc(cfg.name || '')}${cfg.since ? ` · clé à renouveler vers le ${fmtDate(fmt(new Date(cfg.since + 355 * 864e5)))}` : ''}`;
-    return `<div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 p-4 sm:flex-row sm:items-center dark:border-white/[0.07]"><i data-lucide="${V[0]}" class="h-5 w-5 shrink-0 ${V[1]}"></i><div class="min-w-0 flex-1"><p class="text-sm font-semibold">${V[2]}</p><p class="mt-0.5 text-xs muted">${sub}</p></div><div class="flex shrink-0 flex-wrap gap-2">${cfg.stopped ? '' : b('sync-now', 'refresh-cw', 'Synchroniser') + b('sync-versions', 'history', 'Versions précédentes')}${b('sync-off', 'unlink', 'Déconnecter')}</div></div>${bad ? form : ''}`;
+    return `<div class="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200/80 p-4 dark:border-white/[0.07]"><i data-lucide="${V[0]}" class="h-5 w-5 shrink-0 ${V[1]}"></i><div class="min-w-[12rem] flex-1"><p class="text-sm font-semibold">${V[2]}</p><p class="mt-0.5 text-xs muted">${sub}</p></div><div class="flex flex-wrap gap-2">${cfg.stopped ? '' : b('sync-now', 'refresh-cw', 'Synchroniser') + b('sync-versions', 'history', 'Versions précédentes') + b('files-sweep', 'paperclip', 'Ménage des pièces jointes')}${b('sync-off', 'unlink', 'Déconnecter')}</div></div>${bad ? form : ''}`;
   }
   /* À l'accueil : synchronisation arrêtée, ou clé bientôt périmée (GitHub la limite à un an) */
   function banner() {
@@ -547,7 +566,7 @@ const SYNC = (() => {
   /* Nouvelle clé sur un appareil déjà connecté */
   const renew = () => cfg && (cfg.stopped || (cfg.since && Date.now() > cfg.since + 345 * 864e5));
   document.addEventListener('submit', e => { if (e.target && e.target.id === 'sync-form') { e.preventDefault(); connect(fEl('sync-key').value); } });
-  return { init, run, changed, flush, connect, disconnect, now, block, banner, readFile, writeFile, removeFile, readRaw, writeBytes, versions, busy, on: () => !!cfg, info: () => cfg || {}, status: () => status, error: () => error, doc };
+  return { init, run, changed, flush, connect, disconnect, now, block, banner, readFile, writeFile, removeFile, pieces, readRaw, writeBytes, versions, busy, on: () => !!cfg, info: () => cfg || {}, status: () => status, error: () => error, doc };
 })();
 
 /* ============================================================
@@ -623,9 +642,27 @@ const FILES = (() => {
     const cur = getItem(id); if (!cur) return;
     cur.files = cur.files.filter(x => x.id !== fid); save(); refresh(cur);
   }
+  /* Ménage : les fichiers du dépôt rattachés à aucune fiche (fiche supprimée ailleurs, envoi interrompu) */
+  const orphansOf = (all, items) => { const used = new Set(items.flatMap(i => i.files.map(f => f.p))); return all.filter(x => !used.has(x.p)); };
+  const shortName = p => p.split('/').pop().replace(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}-/i, '');
+  async function sweep() {
+    if (!SYNC.on()) return;
+    let list;
+    try {
+      if (!(await SYNC.run())) throw new Error(SYNC.error() || 'La synchronisation n’a pas pu se faire.'); // d'abord les fiches à jour : un fichier tout juste joint ailleurs reste rattaché
+      list = orphansOf(await SYNC.pieces(), state.items);
+    } catch (e) { return toast('Vérification impossible', e.message || String(e), null, 'warn'); }
+    if (!list.length) return toast('Rien à ranger', 'Chaque fichier du dépôt est rattaché à une fiche.');
+    const names = list.slice(0, 5).map(x => `« ${esc(shortName(x.p))} »`).join(', ') + (list.length > 5 ? ` et ${list.length - 5} autre${pl(list.length - 5)}` : '');
+    if (!(await askConfirm({ title: `Supprimer ${list.length} fichier${pl(list.length)} sans fiche ?`, text: `${names} (${size(sum(list.map(x => x.size)))}) ${list.length > 1 ? 'ne sont rattachés à aucune fiche. Ils seront retirés' : 'n’est rattaché à aucune fiche. Il sera retiré'} de ton dépôt.`, ok: 'Supprimer', danger: true }))) return;
+    let done = 0;
+    for (const x of list) { try { await SYNC.removeFile(x.p, 'Ménage des pièces jointes', x.sha); done++; } catch (e) { toast('Suppression interrompue', e.message || String(e), null, 'danger'); break; } }
+    if (done) toast('Ménage fait', `${done} fichier${pl(done)} retiré${pl(done)} du dépôt.`);
+    return done;
+  }
   document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.files && t.files.length) add(t.dataset.files, t.files); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && fEl('viewer-root')) { e.stopImmediatePropagation(); close(); } }, true);
-  return { list, add, open, close, remove, safe, typeOf };
+  return { list, add, open, close, remove, safe, typeOf, orphansOf, shortName, sweep };
 })();
 
 /* ============================================================

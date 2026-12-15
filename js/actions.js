@@ -346,6 +346,7 @@ document.addEventListener('click', e => {
     case 'restore-copy': restoreCopy(id); break;
     case 'sync-now': SYNC.now(); break;
     case 'sync-versions': openCopies(true); break;
+    case 'files-sweep': FILES.sweep(); break;
     case 'file-open': FILES.open(id, el.dataset.file); break;
     case 'file-del': FILES.remove(id, el.dataset.file); break;
     case 'file-close': FILES.close(); break;
