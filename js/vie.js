@@ -105,6 +105,9 @@ const LIFE = (() => {
   const DEMO_PROJECTS = [4072633619, 3175703052, 2238110412];
   const print = t => { let x = 5381; for (const c of t) x = (Math.imul(x, 33) ^ c.codePointAt(0)) >>> 0; return x; };
   const demoProjects = () => state.life.projects.filter(p => !p.date && p.steps.every(s => !s.done && !s.d) && DEMO_PROJECTS.includes(print(JSON.stringify([p.title, p.notes, p.steps.map(s => s.t)]))));
+  /* Une série gardée : seulement des nombres positifs (kg, répétitions, secondes, minutes, km) */
+  const KINDS = ['charge', 'pdc', 'duree', 'cardio'];
+  const setOf = s => { const o = { x: S(s.x, 80) }; for (const k of ['kg', 'r', 'sec', 'min', 'km']) { const v = +s[k]; if (Number.isFinite(v) && v > 0) o[k] = Math.min(Math.round(v * 100) / 100, 99999); } if (KINDS.includes(s.k)) o.k = s.k; return o; };
   function normalizeLife(l) {
     if (l == null || typeof l !== 'object') l = {};
     const sp = l.sport && typeof l.sport === 'object' ? l.sport : {}, co = l.coach && typeof l.coach === 'object' ? l.coach : {};
@@ -114,7 +117,11 @@ const LIFE = (() => {
       people: arr(l.people, x => ({ id: ID(x), name: S(x.name, 80), rel: REL[x.rel] ? x.rel : 'ami', last: D(x.last), every: S(x.every, 3), birth: D(x.birth), notes: S(x.notes, 300) })),
       outings: arr(l.outings, x => ({ id: ID(x), t: S(x.t, 120), d: D(x.d), who: S(x.who, 120), place: S(x.place, 120), done: !!x.done })),
       ideas: arr(l.ideas, item),
-      sport: { goal: S(sp.goal ?? '3', 2), week: D(sp.week), days, log: arr(sp.log, x => ({ w: D(x.w), n: +x.n || 0, goal: +x.goal || 0 })).filter(x => x.w).slice(-26) },
+      sport: { goal: S(sp.goal ?? '3', 2), week: D(sp.week), days, log: arr(sp.log, x => ({ w: D(x.w), n: +x.n || 0, goal: +x.goal || 0 })).filter(x => x.w).slice(-26),
+        // séances types (exercices, séries, répétitions, charge de départ, repos) et séances faites (séries cochées, records)
+        plans: arr(sp.plans, p => ({ id: ID(p), t: S(p.t, 80), items: arr(p.items, x => ({ id: ID(x), x: S(x.x, 80), s: S(x.s, 2), r: S(x.r, 12), kg: S(x.kg, 6), rest: S(x.rest, 3), ...(KINDS.includes(x.k) ? { k: x.k } : {}) })).slice(0, 30) })).slice(0, 40),
+        hist: arr(sp.hist, h => ({ id: ID(h), d: D(h.d), t: S(h.t, 80), plan: S(h.plan, 80), min: Math.min(600, Math.max(0, Math.round(+h.min) || 0)), sets: arr(h.sets, setOf).filter(s => s.x).slice(0, 150),
+          pr: (Array.isArray(h.pr) ? h.pr : []).map(x => S(x, 80)).slice(0, 30) })).filter(h => h.d).sort((a, b) => a.d.localeCompare(b.d)).slice(-500) },
       diet: arr(l.diet, item), meals, shopping: arr(l.shopping, article), mealIdeas: arr(l.mealIdeas, item),
       lists: arr(l.lists, x => ({ id: ID(x), name: S(x.name, 40), icon: S(x.icon, 8) })), courses: { order: S(l.courses && l.courses.order, 400) }, // autres listes de courses ; ordre des rayons
       coach: { kg: S(co.kg, 6), kcal: S(co.kcal, 6), prot: S(co.prot, 6) }, // objectifs : poids, calories et protéines par jour
@@ -667,7 +674,7 @@ const LIFE = (() => {
         <div class="space-y-2">${sheets.map(n => sheetCard(n)).join('')}</div>
       </section>`;
   }
-  const FORME_TABS = { jour: 'Aujourd’hui', seances: 'Séances', menus: 'Menus', poids: 'Poids' };
+  const FORME_TABS = { jour: 'Aujourd’hui', menus: 'Menus', poids: 'Poids' }; // les séances ont leur page « Sport »
   const shortDay = d => `<span class="sm:hidden">${d.slice(0, 3)}.</span><span class="hidden sm:inline">${d}</span>`;
   /* Onglet « Aujourd'hui » : la séance, les repas et les bonnes habitudes du jour */
   function formeJour() {
@@ -741,7 +748,7 @@ const LIFE = (() => {
   function viewForme() {
     const tab = FORME_TABS[ui.forme] ? ui.forme : 'jour';
     return `<div class="choix max-w-2xl" role="group" aria-label="Partie affichée">${Object.entries(FORME_TABS).map(([k, l]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-action="forme" data-value="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>
-    ${tab === 'seances' ? formeSeances() : tab === 'menus' ? formeMenus() : tab === 'poids' ? `<div class="max-w-2xl">${weightPanel()}</div>` : formeJour()}${footNote}`;
+    ${tab === 'menus' ? formeMenus() : tab === 'poids' ? `<div class="max-w-2xl">${weightPanel()}</div>` : formeJour()}${footNote}`;
   }
 
   /* ---------- Courses ---------- */
@@ -1584,5 +1591,5 @@ const LIFE = (() => {
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
   readSteps();
-  return { view: k => VIEWS_[k](), normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
+  return { view: k => VIEWS_[k](), weekPlan: formeSeances, sessionHTML, sportStats, normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
 })();

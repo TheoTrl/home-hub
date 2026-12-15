@@ -9,7 +9,7 @@ const icons = () => { if (window.lucide) lucide.createIcons(); };
 function navBadge(key) {
   const cats = VIEWS[key].cats;
   if (key === 'overview') return liveItems().filter(isUrgent).length;
-  if (VIEWS[key].life) return LIFE.badge(key);
+  if (VIEWS[key].life) return key === 'sport' ? 0 : LIFE.badge(key);
   if (!cats) return 0;
   return liveItems().filter(i => cats.includes(i.cat) && isUrgent(i)).length;
 }
@@ -17,7 +17,7 @@ function navBadge(key) {
 const SPACES = {
   accueil:   { label: 'Accueil',   icon: 'house',         tabs: ['semaine', 'overview', 'timeline'] },
   echeances: { label: 'Échéances', icon: 'list-checks',   tabs: ['all', 'routines', 'vehicules', 'contrats', 'logement', 'admin'] },
-  vie:       { label: 'Vie perso', icon: 'heart',         tabs: ['loisirs', 'forme', 'projets', 'minitaku', 'carnet'] },
+  vie:       { label: 'Vie perso', icon: 'heart',         tabs: ['loisirs', 'sport', 'forme', 'projets', 'minitaku', 'carnet'] },
   courses:   { label: 'Courses',   icon: 'shopping-cart', tabs: ['courses'] },
   reglages:  { label: 'Réglages',  icon: 'settings',      tabs: ['settings', 'questionnaire'] },
 };
@@ -108,6 +108,7 @@ function viewHTML(v) {
   else if (v === 'timeline') html = viewTimeline();
   else if (v === 'settings') html = viewSettings();
   else if (v === 'questionnaire') html = Q.view();
+  else if (v === 'sport') html = SPORT.view();
   else if (VIEWS[v].life) html = LIFE.view(v);
   else html = viewModule(v);
   // « Toutes les échéances » place déjà ce bloc elle-même ; partout ailleurs il vient en tête

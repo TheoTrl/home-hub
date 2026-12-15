@@ -300,7 +300,7 @@ document.addEventListener('click', e => {
     case 'done': e.stopPropagation(); openDone(id); break;
     case 'postpone-menu': e.stopPropagation(); openPostpone(el); break;
     case 'postpone': closePop(); postpone(id, +el.dataset.n, el.dataset.unit); break;
-    case 'search-go': clearSearch(); ui.hit = el.dataset.find || ''; if (el.dataset.view === 'carnet') { nav('carnet', { note: el.dataset.tab }); break; } if (el.dataset.tab) ui.forme = el.dataset.tab; nav(el.dataset.view); break;
+    case 'search-go': clearSearch(); ui.hit = el.dataset.find || ''; if (el.dataset.view === 'carnet') { nav('carnet', { note: el.dataset.tab }); break; } if (el.dataset.tab) { if (el.dataset.view === 'sport') ui.sport = el.dataset.tab; else ui.forme = el.dataset.tab; } nav(el.dataset.view); break;
     case 'note': nav('carnet', { note: id }); break;
     case 'note-part': { const p = fEl('view').querySelector(`[data-part="${v}"]`); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
     case 'notify-on': NOTIFY.enable(); break;
@@ -312,7 +312,7 @@ document.addEventListener('click', e => {
     case 'mode': ui.mode = v; state.settings.listMode = v; save(); renderView(); break;
     case 'theme': toggleTheme(); break;
     case 'set-theme': setTheme(v); break;
-    case 'forme': ui.forme = v; if (el.dataset.recap) LIFE.openRecap(el.dataset.recap); nav('forme'); break;
+    case 'forme': if (v === 'seances') { ui.sport = 'seance'; nav('sport'); break; } ui.forme = v; if (el.dataset.recap) LIFE.openRecap(el.dataset.recap); nav('forme'); break;
     case 'home': if (HOMES[v]) { state.settings.home = v; save(); renderView(); } break;
     case 'collapse': state.settings.collapsed = !state.settings.collapsed; save(); renderSidebar(); icons(); break;
     case 'space': e.preventDefault(); goSpace(el.dataset.space); break;

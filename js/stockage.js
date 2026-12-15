@@ -292,7 +292,7 @@ function agendaOf() {
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 const SYNC = (() => {
-  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 6; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
+  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 7; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
   const LOCAL = ['theme', 'look', 'home', 'collapsed', 'listMode', 'notify', 'lastNotify', 'lastExport', 'exportSnooze', 'since', 'qLater']; // réglages propres à chaque appareil
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   let cfg = read(KEY), status = cfg ? 'idle' : 'off', error = '', timer = null, running = false, again = false, applying = false, typed = 0, remote = null;
