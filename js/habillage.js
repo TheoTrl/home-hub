@@ -15,7 +15,7 @@ function navBadge(key) {
 }
 /* Espaces : la barre du bas (téléphone) et la barre latérale (ordinateur) ; leurs pages sont les onglets du haut */
 const SPACES = {
-  accueil:   { label: 'Accueil',   icon: 'house',         tabs: ['semaine', 'overview', 'timeline'] },
+  accueil:   { label: 'Accueil',   icon: 'house',         tabs: ['semaine', 'bilan', 'overview', 'timeline'] },
   echeances: { label: 'Échéances', icon: 'list-checks',   tabs: ['all', 'routines', 'vehicules', 'contrats', 'logement', 'admin'] },
   vie:       { label: 'Vie perso', icon: 'heart',         tabs: ['loisirs', 'sport', 'forme', 'projets', 'minitaku', 'carnet'] },
   courses:   { label: 'Courses',   icon: 'shopping-cart', tabs: ['courses'] },
@@ -102,7 +102,8 @@ function renderHeader() {
 }
 function viewHTML(v) {
   let html;
-  if (v === 'semaine') html = LIFE.weekView();
+  if (v === 'semaine') html = BILAN.teaser() + LIFE.weekView();
+  else if (v === 'bilan') html = BILAN.view();
   else if (v === 'overview') html = viewOverview();
   else if (v === 'all') html = viewAll();
   else if (v === 'timeline') html = viewTimeline();

@@ -101,6 +101,7 @@ const TONES = {
 
 const VIEWS = {
   semaine:   { label: 'Ma semaine', tab: 'Ma semaine',              icon: 'calendar-days',    sub: 'Ce qui t’attend du lundi au dimanche' },
+  bilan:     { label: 'Bilan',                    icon: 'sparkles',         sub: 'La semaine en un coup d’œil' },
   overview:  { label: 'Vue d’ensemble',          icon: 'layout-dashboard', sub: 'Alertes et échéances en un coup d’œil' },
   all:       { label: 'Toutes les échéances', tab: 'Toutes',     icon: 'list-checks',      sub: 'Recherche, filtre et valide tes tâches' },
   questionnaire: { label: 'Questionnaire', icon: 'clipboard-list', sub: 'Pré-remplis ton hub en répondant à quelques questions' },
