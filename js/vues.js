@@ -339,6 +339,7 @@ const SEARCH = (() => {
     l.mealIdeas.forEach(i => has(i.t) && add('forme:menus', 'chef-hat', i.t, 'Idée de repas'));
     l.diet.forEach(i => has(i.t) && add('forme:jour', 'salad', i.t, 'Objectif alimentaire'));
     l.sport.days.forEach((d, i) => has(d.a) && add('sport:programme', 'dumbbell', d.a, `Sport · ${DAYS[i]}`));
+    l.contacts.forEach(c => has(c.t, c.tel, c.n) && add('urgence', 'phone', c.t || c.tel, [c.tel, c.n].filter(Boolean).join(' · ') || 'Contact utile'));
     l.sport.plans.forEach(p => { const xs = p.items.filter(it => has(it.x)); if (has(p.t) || xs.length) add('sport:programme', 'dumbbell', p.t || 'Séance', xs.length ? xs.map(it => it.x).join(', ') : 'Séance type'); });
     return out;
   }

@@ -107,6 +107,7 @@ const VIEWS = {
   questionnaire: { label: 'Questionnaire', icon: 'clipboard-list', sub: 'Pré-remplis ton hub en répondant à quelques questions' },
   timeline:  { label: 'Calendrier annuel', tab: 'Année',        icon: 'calendar-range',   sub: 'Ce qui t’attend sur les 12 prochains mois' },
   vehicules: { label: 'Véhicules', tab: 'Véhicules',                icon: 'car',              sub: 'Contrôles, entretiens, pneus et papiers par véhicule', cats: ['vehicule'] },
+  urgence:   { label: 'En cas de pépin',          icon: 'siren',            sub: 'Urgences, assistance des contrats et contacts utiles en un appui' },
   contrats:  { label: 'Assurances & abonnements', tab: 'Contrats', icon: 'shield-check',     sub: 'Contrats actifs, reconductions et relevés de compteurs', cats: ['assurance', 'abonnement', 'compteur'] },
   logement:  { label: 'Logement & équipements', tab: 'Logement',   icon: 'house',            sub: 'Entretiens obligatoires, remplacements et garanties', cats: ['logement', 'garantie'] },
   admin:     { label: 'Administratif & santé', tab: 'Papiers & santé',    icon: 'file-text',        sub: 'Papiers d’identité, impôts, cartes et rendez-vous médicaux', cats: ['admin', 'sante'] },

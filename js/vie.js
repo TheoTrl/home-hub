@@ -128,6 +128,7 @@ const LIFE = (() => {
       poids: arr(l.poids, x => ({ id: ID(x), d: D(x.d), kg: S(x.kg, 6), cm: S(x.cm, 6) })).slice(-500),
       supps: arr(l.supps, x => ({ id: ID(x), t: S(x.t, 80), dose: S(x.dose, 40), when: Object.hasOwn(WHEN, x.when) ? x.when : 'matin', n: S(x.n, 400), // compléments ; log = jours de prise (60 au plus)
         log: [...new Set((Array.isArray(x.log) ? x.log : []).map(D).filter(Boolean))].sort().slice(-60) })).slice(0, 40),
+      contacts: arr(l.contacts, x => ({ id: ID(x), t: S(x.t, 60), tel: S(x.tel, 30), n: S(x.n, 200) })).slice(0, 60), // « En cas de pépin » : contacts utiles
       dishes: arr(l.dishes, x => ({ id: ID(x), name: S(x.name, 120), ing: S(x.ing, 600) })).filter(x => x.name.trim()),
       projects: arr(l.projects, x => ({ id: ID(x), type: PTYPES[x.type] ? x.type : 'perso', title: S(x.title, 120), date: D(x.date), notes: S(x.notes, 4000), steps: arr(x.steps, item), collapsed: !!x.collapsed })),
       salons: arr(l.salons, x => ({ id: ID(x), name: S(x.name, 120), date: D(x.date), end: D(x.end), place: S(x.place, 120), status: SST[x.status] ? x.status : 'repere', notes: S(x.notes, 4000), steps: arr(x.steps, item) })),
