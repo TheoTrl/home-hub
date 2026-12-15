@@ -291,6 +291,19 @@ function agendaOf() {
   LIFE.upcomingSteps(400).forEach(x => add('s-' + x.i.id, 'step', x.i.d, x.i.t, x.src));
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
+/* Pour la notification du matin, à part de l'agenda (qui nourrit aussi Google Agenda) : séance et menu des 14 prochains jours,
+   compléments du matin, courses urgentes. Une séance déjà cochée cette semaine n'est plus annoncée. */
+function dailyOf() {
+  const l = state.life, sp = l.sport, end = fmt(addDays(today(), 6 - ((today().getDay() + 6) % 7))), days = {}, c = (v, n = 80) => String(v || '').trim().slice(0, n);
+  for (let k = 0; k < 14; k++) {
+    const d = addDays(today(), k), i = (d.getDay() + 6) % 7, D = fmt(d), s = sp.days[i], m = l.meals[i], o = {};
+    if (c(s.a) && !(D <= end && s.done)) o.s = c(s.a) + (+s.min ? ` (${+s.min} min)` : '');
+    if (c(m.midi)) o.mi = c(m.midi); if (c(m.soir)) o.so = c(m.soir);
+    days[D] = o;
+  }
+  return { days, supps: l.supps.filter(s => s.when === 'matin' && c(s.t)).map(s => c(s.t, 40) + (c(s.dose) ? ` (${c(s.dose, 20)})` : '')).slice(0, 6),
+    courses: l.shopping.filter(i => i.u && !i.done && c(i.t)).map(i => c(i.t, 40)).slice(0, 8) };
+}
 const SYNC = (() => {
   const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 8; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
   const LOCAL = ['theme', 'look', 'home', 'collapsed', 'listMode', 'notify', 'lastNotify', 'lastExport', 'exportSnooze', 'since', 'qLater']; // réglages propres à chaque appareil
@@ -383,7 +396,7 @@ const SYNC = (() => {
     } finally { applying = false; }
   }
   async function push(d, sha) {
-    const body = { app: 'life-home-hub', version: SCHEMA, savedAt: cfg.editedAt || state.savedAt || Date.now(), device: cfg.name, urgentDays: state.settings.urgentDays, agenda: agendaOf(), ...d };
+    const body = { app: 'life-home-hub', version: SCHEMA, savedAt: cfg.editedAt || state.savedAt || Date.now(), device: cfg.name, urgentDays: state.settings.urgentDays, agenda: agendaOf(), daily: dailyOf(), ...d };
     return writeFile(FILE, JSON.stringify(body, null, 1), sha, `Hub : ${cfg.name || 'appareil'}`);
   }
   /* Application laissée ouverte sur une ancienne version du hub : elle se recharge seule (un essai par quart d'heure, ou à la demande) */
