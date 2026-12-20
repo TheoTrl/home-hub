@@ -26,7 +26,7 @@ function doneBtn(it, compact = false) {
   return `<span class="inline-flex shrink-0 items-center gap-1"><button type="button" class="icon-btn h-[30px] w-[30px] rounded-lg" data-action="postpone-menu" data-id="${it.id}" title="Reporter" aria-label="Reporter : ${esc(it.title)}" aria-haspopup="menu"><i data-lucide="calendar-clock" class="h-4 w-4"></i></button>${done}</span>`;
 }
 
-/* Petit menu « Reporter » ouvert sous le bouton */
+/* Petit menu « Reporter » ouvert sous le bouton : délais courants, ou jour choisi dans le calendrier */
 const POSTPONE = [[1, 'week', '+1 semaine'], [2, 'week', '+2 semaines'], [1, 'month', '+1 mois'], [3, 'month', '+3 mois']];
 function closePop() { const p = fEl('pop-root'); if (p) p.remove(); }
 function openPostpone(btn) {
@@ -36,20 +36,31 @@ function openPostpone(btn) {
   if (same) return;
   const r = btn.getBoundingClientRect(), menu = document.createElement('div');
   menu.id = 'pop-root'; menu.dataset.id = it.id; menu.setAttribute('role', 'menu');
-  menu.className = 'fixed z-[60] w-48 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-white/10 dark:bg-pop2';
-  menu.innerHTML = `<p class="px-2.5 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider muted">Reporter${daysUntil(it.nextDate) < 0 ? ' (depuis aujourd’hui)' : ''}</p>` + POSTPONE.map(([n, u, l]) => `<button type="button" role="menuitem" class="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-sm font-medium transition hover:bg-slate-900/5 dark:hover:bg-white/[0.06]" data-action="postpone" data-id="${it.id}" data-n="${n}" data-unit="${u}">${l}<span class="text-xs muted">${dfShort.format(addPeriod(daysUntil(it.nextDate) < 0 ? today() : parse(it.nextDate), n, u))}</span></button>`).join('');
+  menu.className = 'fixed z-[60] w-60 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-white/10 dark:bg-pop2';
+  menu.innerHTML = `<p class="px-2.5 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider muted">Reporter${daysUntil(it.nextDate) < 0 ? ' (depuis aujourd’hui)' : ''}</p>` + POSTPONE.map(([n, u, l]) => `<button type="button" role="menuitem" class="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-sm font-medium transition hover:bg-slate-900/5 dark:hover:bg-white/[0.06]" data-action="postpone" data-id="${it.id}" data-n="${n}" data-unit="${u}">${l}<span class="text-xs muted">${dfShort.format(addPeriod(daysUntil(it.nextDate) < 0 ? today() : parse(it.nextDate), n, u))}</span></button>`).join('')
+    + `<div class="mt-1 border-t border-slate-200/80 px-2.5 pb-1.5 pt-2 dark:border-white/[0.07]"><label class="text-xs font-semibold muted" for="pop-date">Choisir une date</label><div class="mt-1 flex gap-2"><input id="pop-date" type="date" class="input min-w-0 flex-1 px-2.5 py-2" min="${fmt(today())}" max="2099-12-31" value="${daysUntil(it.nextDate) < 0 ? fmt(today()) : it.nextDate}" /><button type="button" class="btn btn-primary shrink-0 px-3" data-action="postpone-to" data-id="${it.id}">OK</button></div></div>`;
   document.body.appendChild(menu);
+  const day = menu.querySelector('#pop-date');
+  // Un clic n'importe où dans le champ ouvre le calendrier, pas seulement sur son icône
+  day.addEventListener('click', () => { try { day.showPicker(); } catch { /* navigateur ancien : saisie au clavier */ } });
+  day.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); postponeTo(it.id); } });
   const w = menu.offsetWidth, h = menu.offsetHeight;
   menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
   menu.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
   const first = menu.querySelector('button[data-action]'); if (first) first.focus({ preventScroll: true });
 }
-function postpone(id, n, unit) {
+function postponeTo(id) {
+  const day = fEl('pop-date'), v = day ? day.value : '', it = getItem(id); if (!it) return;
+  if (!ISO.test(v) || parse(v) < today()) { toast('Date à corriger', 'Choisissez aujourd’hui ou un jour à venir.'); if (day) day.focus(); return; }
+  closePop();
+  if (v !== it.nextDate) postpone(id, x => applyMove(x, v));
+}
+function postpone(id, move) {
   const it = getItem(id); if (!it) return;
   const before = it.nextDate, shifted = it.shiftedFrom;
-  applyPostpone(it, n, unit); if (formCtx && formCtx.fiche) closeModal();
+  move(it); if (formCtx && formCtx.fiche) closeModal();
   save(); renderAll();
-  toast(`« ${it.title} » reporté`, `${dateLabel(it)} : ${fmtDate(it.nextDate)} (${relLabel(it).toLowerCase()})`, () => { const x = getItem(id); if (x) { x.nextDate = before; x.shiftedFrom = shifted; save(); renderAll(); } });
+  toast(`« ${it.title} » ${it.nextDate < before ? 'avancé' : 'reporté'}`, `${dateLabel(it)} : ${fmtDate(it.nextDate)} (${relLabel(it).toLowerCase()})`, () => { const x = getItem(id); if (x) { x.nextDate = before; x.shiftedFrom = shifted; save(); renderAll(); } });
 }
 
 /* Fenêtre « Marquer comme fait » : jour réel, relevé ou kilométrage.

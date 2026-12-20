@@ -29,10 +29,14 @@ function applyDone(it, o = {}) {
    À date fixe (« due »), la date d'origine est gardée dans shiftedFrom : « Fait » repartira d'elle,
    pour que le report ne décale pas le rythme. */
 function applyPostpone(it, n, unit) {
-  let base = parse(it.nextDate); const T = today();
+  const base = parse(it.nextDate), T = today();
+  return applyMove(it, fmt(addPeriod(base < T ? T : base, n, unit)));
+}
+/* Déplace l'échéance au jour choisi ; revenir à la date d'origine efface le report. */
+function applyMove(it, date) {
   if (it.anchor === 'due' && it.freq.unit !== 'once' && !it.shiftedFrom) it.shiftedFrom = it.nextDate;
-  if (base < T) base = T;
-  it.nextDate = fmt(addPeriod(base, n, unit));
+  it.nextDate = date;
+  if (it.shiftedFrom === date) it.shiftedFrom = null;
   return it;
 }
 function markDone(id, o = {}) {
@@ -301,7 +305,8 @@ document.addEventListener('click', e => {
     case 'veh': ui.veh = v; renderView(); break;
     case 'done': e.stopPropagation(); openDone(id); break;
     case 'postpone-menu': e.stopPropagation(); openPostpone(el); break;
-    case 'postpone': closePop(); postpone(id, +el.dataset.n, el.dataset.unit); break;
+    case 'postpone': closePop(); postpone(id, it => applyPostpone(it, +el.dataset.n, el.dataset.unit)); break;
+    case 'postpone-to': postponeTo(id); break;
     case 'search-go': clearSearch(); ui.hit = el.dataset.find || ''; if (el.dataset.view === 'carnet') { nav('carnet', { note: el.dataset.tab }); break; } if (el.dataset.tab) { if (el.dataset.view === 'sport') ui.sport = el.dataset.tab; else ui.forme = el.dataset.tab; } nav(el.dataset.view); break;
     case 'note': nav('carnet', { note: id }); break;
     case 'note-part': { const p = fEl('view').querySelector(`[data-part="${v}"]`); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
