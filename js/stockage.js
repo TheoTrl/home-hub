@@ -532,8 +532,7 @@ const SYNC = (() => {
     status = 'x'; set('off'); if (ui.view === 'settings') renderView();
   }
   async function now() {
-    if (!cfg) return nav('settings');
-    if (cfg.stopped) return nav('settings');
+    if (!cfg || cfg.stopped) { LIFE.openRecap('reg-sync'); return nav('settings'); }
     typed = 0;
     try { sessionStorage.removeItem(MAJ); } catch (e) {}
     if (await run()) toast('Synchronisé', 'Cet appareil est à jour.'); else if (error) toast('Synchronisation impossible', error, null, 'warn');
@@ -549,7 +548,7 @@ const SYNC = (() => {
     const b = (action, icon, label, cls = 'btn-soft') => `<button type="button" class="btn ${cls} px-3 py-1.5 text-xs" data-action="${action}"><i data-lucide="${icon}" class="h-3.5 w-3.5"></i>${label}</button>`;
     const bad = renew();
     const form = `<ol class="mt-4 space-y-3 text-sm">
-        <li class="flex gap-3"><span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-xs font-bold text-indigo-600 dark:text-indigo-300">1</span><span><a class="font-semibold text-indigo-600 underline dark:text-indigo-300" href="https://github.com/settings/personal-access-tokens/new?name=Home+Hub+${encodeURIComponent(guess())}&description=Synchronisation+du+hub&expires_in=366&contents=write" target="_blank" rel="noopener noreferrer">Ouvre la page des clés GitHub</a> (déjà préremplie).</span></li>
+        <li class="flex gap-3"><span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-xs font-bold text-indigo-600 dark:text-indigo-300">1</span><span><a class="-my-2 inline-block py-2 font-semibold text-indigo-600 underline dark:text-indigo-300" href="https://github.com/settings/personal-access-tokens/new?name=Home+Hub+${encodeURIComponent(guess())}&description=Synchronisation+du+hub&expires_in=366&contents=write" target="_blank" rel="noopener noreferrer">Ouvre la page des clés GitHub</a> (déjà préremplie).</span></li>
         <li class="flex gap-3"><span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-xs font-bold text-indigo-600 dark:text-indigo-300">2</span><span>Dans « Repository access », choisis <b>Only select repositories</b> puis <b>${REPO}</b>. Tout en bas : <b>Generate token</b>, puis copie la clé.</span></li>
         <li class="flex gap-3"><span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-xs font-bold text-indigo-600 dark:text-indigo-300">3</span><form id="sync-form" class="min-w-0 flex-1" novalidate><label class="font-semibold" for="sync-key">Colle-la ici</label><span class="mt-2 flex flex-wrap gap-2"><input id="sync-key" type="password" class="input min-w-0 flex-1 basis-48" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" /><button type="submit" class="btn btn-primary"><i data-lucide="link" class="h-4 w-4"></i>Connecter</button></span></form></li>
       </ol>`;
@@ -563,7 +562,7 @@ const SYNC = (() => {
     const left = cfg && cfg.since ? Math.ceil((cfg.since + 366 * 864e5 - Date.now()) / 864e5) : 999, bad = cfg && cfg.stopped;
     if (!bad && left > 21) return '';
     const sub = bad ? esc(error || 'Les changements faits ici ne partent plus vers tes autres appareils.') : 'Crée une nouvelle clé GitHub et colle-la ici : rien ne sera perdu.';
-    return bannerLine(bad ? 'red' : 'amber', bad ? 'cloud-alert' : 'key-round', bad ? 'Synchronisation arrêtée' : `Ta clé de synchronisation expire ${left > 0 ? `dans ${left} jour${pl(left)}` : 'aujourd’hui'}`, sub, `<button type="button" class="btn btn-primary shrink-0 px-3" data-action="nav" data-view="settings">${bad ? 'Réparer' : 'Renouveler'}</button>`);
+    return bannerLine(bad ? 'red' : 'amber', bad ? 'cloud-alert' : 'key-round', bad ? 'Synchronisation arrêtée' : `Ta clé de synchronisation expire ${left > 0 ? `dans ${left} jour${pl(left)}` : 'aujourd’hui'}`, sub, `<button type="button" class="btn btn-primary shrink-0 px-3" data-action="nav" data-view="settings" data-recap="reg-sync">${bad ? 'Réparer' : 'Renouveler'}</button>`);
   }
   /* Nouvelle clé sur un appareil déjà connecté */
   const renew = () => cfg && (cfg.stopped || (cfg.since && Date.now() > cfg.since + 345 * 864e5));

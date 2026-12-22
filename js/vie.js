@@ -146,7 +146,7 @@ const LIFE = (() => {
     if (sp.week === w) return false;
     const planned = sp.days.filter(d => d.a.trim());
     if (sp.week && sp.week < w && planned.length) {
-      sp.log.push({ w: sp.week, n: planned.filter(d => d.done).length, goal: num(sp.goal) });
+      sp.log.push({ w: sp.week, n: planned.filter(d => d.done).length, goal: planned.length });
       if (sp.log.length > 26) sp.log.splice(0, sp.log.length - 26);
     }
     sp.days.forEach(d => { d.done = false; });
@@ -182,7 +182,7 @@ const LIFE = (() => {
   const overdue = l => l.filter(i => !i.done && i.d && daysUntil(i.d) < 0).length;
   const activeSalon = s => s.status !== 'fait' && s.status !== 'refuse';
   const nextSalon = () => state.life.salons.filter(s => activeSalon(s) && s.date && daysUntil(s.end || s.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
-  const sportStats = () => { const sp = state.life.sport, pl_ = sp.days.filter(d => d.a.trim()), dn = pl_.filter(d => d.done); return { planned: pl_.length, done: dn.length, goal: num(sp.goal), mins: sum(dn.map(d => num(d.min))) }; };
+  const sportStats = () => { const sp = state.life.sport, pl_ = sp.days.filter(d => d.a.trim()), dn = pl_.filter(d => d.done); return { planned: pl_.length, done: dn.length, target: pl_.length || num(sp.goal), mins: sum(dn.map(d => num(d.min))) }; };
   /* Suivi du poids : moyenne des 7 derniers jours, rythme par semaine (tendance sur 4 semaines) et conseil après 3 semaines */
   const nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
   function weightStats() {
@@ -273,7 +273,7 @@ const LIFE = (() => {
   const txt = (path, v, attrs = '', cls = 'bare') => `<textarea rows="1" class="line ${cls}" data-life="${path}" enterkeyhint="done" ${attrs}>${esc(v)}</textarea>`;
   const inp = (path, v, attrs = '', cls = 'input') => `<input class="${cls}" data-life="${path}" value="${esc(v ?? '')}" ${attrs} />`;
   const dateIn = (path, v, label) => inp(path, v, `type="date" data-life-r aria-label="${label}"`);
-  const check = (path, on, title = 'Fait') => `<input type="checkbox" class="h-4 w-4 shrink-0 cursor-pointer accent-indigo-600" data-life="${path}" ${on ? 'checked' : ''} title="${title}" aria-label="${title}" />`;
+  const check = (path, on, title = 'Fait') => `<label class="case" data-action="rien"><input type="checkbox" class="h-4 w-4 shrink-0 cursor-pointer accent-indigo-600" data-life="${path}" ${on ? 'checked' : ''} title="${title}" aria-label="${title}" /></label>`;
   const del = (path, label = 'Supprimer') => `<button type="button" class="icon-btn h-8 w-8 text-slate-400 hover:text-red-500" data-life-del="${path}" title="${label}" aria-label="${label}">${ic('trash-2', 'h-3.5 w-3.5')}</button>`;
   const addChip = (list, kind, label, icon = 'plus') => `<button type="button" class="fchip" data-life-add="${list}" data-kind="${esc(kind)}">${ic(icon, 'h-3.5 w-3.5')}${label}</button>`;
   /* Vie perso : on lit d'abord, un clic ouvre les champs (propre à l'appareil, refermé en quittant la page) */
@@ -704,7 +704,7 @@ const LIFE = (() => {
     </div></div>`;
   }
   function formeSeances() {
-    const sp = state.life.sport, ti = todayIdx(), st = sportStats(), target = st.goal || st.planned, log = sp.log.slice(-8).reverse();
+    const sp = state.life.sport, ti = todayIdx(), st = sportStats(), log = sp.log.slice(-8).reverse();
     const week = parse(weekKey());
     const dayForm = (d, i, k) => `<div class="grid grid-cols-[1fr_6rem] gap-3">${field('Séance', txt(`sport.days.${i}.a`, d.a, `placeholder="Repos" data-life-r aria-label="Séance du ${DAYS[i].toLowerCase()}"`, 'input'))}${field('Minutes', inp(`sport.days.${i}.min`, d.min, `type="number" min="0" max="600" step="5" inputmode="numeric" placeholder="—" data-life-r aria-label="Durée du ${DAYS[i].toLowerCase()} en minutes"`, 'input tabular-nums'))}</div>
         <div class="mt-3 flex items-center justify-between gap-2"><span class="text-xs muted">Le détail vient de la note « Coach : séances » du carnet.</span><button type="button" class="btn btn-primary shrink-0" data-life-edit="${k}">${ic('check')}Terminé</button></div>`;
@@ -721,8 +721,8 @@ const LIFE = (() => {
     };
     return `<div class="grid items-start gap-5 xl:grid-cols-2">
       <section class="card min-w-0 p-4 sm:p-5">${panelHead('dumbbell', 'emerald', 'Programme sportif', `Semaine du ${dfDay.format(parse(sp.week || weekKey()))} · se remet à zéro chaque lundi`)}
-        <div class="mb-3 flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-xs font-semibold muted">Objectif<input class="input w-16 px-2 py-1.5 text-center tabular-nums" type="number" min="0" max="14" inputmode="numeric" data-life="sport.goal" data-life-r value="${esc(sp.goal)}" aria-label="Objectif de séances par semaine" />séances / semaine</label>
-          <div class="flex min-w-[10rem] flex-1 items-center gap-2 text-xs muted">${bar(target ? st.done / target : 0, st.goal && st.done >= st.goal ? 'bg-emerald-500' : 'bg-indigo-500')}<span class="shrink-0 tabular-nums">${st.done}/${target || 0}${st.mins ? ` · ${st.mins} min` : ''}</span></div></div>
+        <div class="mb-3 flex flex-wrap items-center gap-3">${st.planned ? '' : `<label class="flex items-center gap-2 text-xs font-semibold muted">Objectif<input class="input w-16 px-2 py-1.5 text-center tabular-nums" type="number" min="0" max="14" inputmode="numeric" data-life="sport.goal" data-life-r value="${esc(sp.goal)}" aria-label="Objectif de séances par semaine" />séances / semaine</label>`}
+          <div class="flex min-w-[10rem] flex-1 items-center gap-2 text-xs muted">${bar(st.target ? st.done / st.target : 0, st.target && st.done >= st.target ? 'bg-emerald-500' : 'bg-indigo-500')}<span class="shrink-0 tabular-nums">${st.done}/${st.target}${st.mins ? ` · ${st.mins} min` : ''}</span></div></div>
         <div class="space-y-0.5">${sp.days.map(dayRow).join('')}</div>
         <div class="mt-4 flex flex-wrap items-center gap-2"><span class="text-xs font-semibold muted">Modèles :</span>${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="fchip" data-life-preset="${k}">${ic('wand-sparkles', 'h-3.5 w-3.5')}${p.l}</button>`).join('')}${st.planned ? `<button type="button" class="fchip" data-life-clear="sport">${ic('eraser', 'h-3.5 w-3.5')}Vider</button>` : ''}</div>
         ${log.length ? `<div class="mt-4 border-t border-slate-200/70 pt-3 dark:border-white/[0.06]"><p class="mb-2 text-xs font-semibold muted">Semaines précédentes</p><div class="flex flex-wrap gap-1.5">${log.map(w => `<span class="chip ${w.goal && w.n >= w.goal ? '!bg-emerald-500/15 !text-emerald-700 dark:!text-emerald-300' : ''}" title="Semaine du ${fmtDate(w.w)}">${dfDay.format(parse(w.w))} · ${w.n}${w.goal ? '/' + w.goal : ''}</span>`).join('')}</div></div>` : ''}
@@ -1712,5 +1712,5 @@ const LIFE = (() => {
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
   readSteps();
-  return { view: k => VIEWS_[k](), weekPlan: formeSeances, sessionHTML, sportStats, normalizeLife, demoProjects, roll, badge, refresh, supps, suppLine, calendar, newOuting, evLine, evCol, onBloc, blocOrder, nextDates, weigh, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
+  return { view: k => VIEWS_[k](), weekPlan: formeSeances, sessionHTML, sportStats, normalizeLife, demoProjects, roll, badge, refresh, supps, suppLine, keep, calendar, newOuting, evLine, evCol, onBloc, blocOrder, nextDates, weigh, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
 })();

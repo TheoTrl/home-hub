@@ -267,7 +267,7 @@ const SPORT = (() => {
   }
   const planLines = p => `<ul class="mt-3 space-y-1.5">${p.items.filter(it => it.x.trim()).map(it => { const a = advise(it); return `<li class="flex items-baseline gap-2 text-sm"><span class="min-w-0 flex-1 truncate font-medium">${esc(it.x)}</span><span class="shrink-0 tabular-nums muted">${esc(target(it))}${kindOf(it.x, it.k) === 'charge' && a.kg ? ` · ${nf1.format(a.kg)} kg` : ''}</span>${a.up ? ic('trending-up', 'h-3.5 w-3.5 shrink-0 self-center text-emerald-500') : a.down ? ic('trending-down', 'h-3.5 w-3.5 shrink-0 self-center text-amber-500') : ''}</li>`; }).join('')}</ul>`;
   function weekDots() {
-    const T = fmt(today()), ti = dayIdx(T), st = sp().days, n = st.filter(d => d.a.trim()).length, done = st.filter(d => d.a.trim() && d.done).length;
+    const T = fmt(today()), ti = dayIdx(T), st = sp().days, { planned: n, done } = LIFE.sportStats();
     return `<div class="mt-4 grid grid-cols-7 gap-1">${st.map((d, i) => `<div class="text-center" title="${esc(d.a.trim() || 'Repos')}"><span class="text-xs font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[i].slice(0, 3)}.</span><span class="mx-auto mt-1 grid aspect-square w-full max-w-[2.25rem] place-items-center rounded-full ${d.done && d.a.trim() ? 'bg-emerald-500 text-white' : d.a.trim() ? 'border-2 border-emerald-500/50' : 'bg-slate-900/[0.04] dark:bg-white/[0.05]'}">${d.done && d.a.trim() ? ic('check', 'h-4 w-4') : ''}</span></div>`).join('')}</div>
       <p class="mt-3 text-sm font-semibold">${n ? `${done} séance${pl(done)} sur ${n} cette semaine` : 'Aucune séance prévue cette semaine'}</p>`;
   }
