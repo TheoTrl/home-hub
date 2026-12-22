@@ -20,6 +20,8 @@ function normSettings(x) {
   if (!['nuit', 'noir', 'foret'].includes(s.look)) s.look = 'nuit';
   if (!['liste', 'agenda', 'focus'].includes(s.home)) s.home = 'liste';
   if (s.listMode !== 'table') s.listMode = 'cards';
+  const keys = a => (Array.isArray(a) ? [...new Set(a.filter(k => typeof k === 'string' && /^[a-z]{2,12}$/.test(k)))] : []), b = s.blocs || {};
+  s.blocs = { ordre: keys(b.ordre), off: keys(b.off) }; // blocs de l'accueil : ordre choisi, blocs masqués
   return s;
 }
 function parseState(s) {
@@ -123,7 +125,7 @@ const AUTOFILE = (() => {
       };
     });
   }
-  const rerender = () => { if (ui.view === 'settings' || ui.view === 'overview' || ui.view === 'semaine') renderView(); };
+  const rerender = () => { if (ui.view === 'settings' || ui.view === 'semaine') renderView(); };
   async function init() {
     if (!supported) return;
     for (const k of ['dir', 'file']) {
@@ -306,7 +308,7 @@ function dailyOf() {
 }
 const SYNC = (() => {
   const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 8; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
-  const LOCAL = ['theme', 'look', 'home', 'collapsed', 'listMode', 'notify', 'lastNotify', 'lastExport', 'exportSnooze', 'since', 'qLater']; // réglages propres à chaque appareil
+  const LOCAL = ['theme', 'look', 'home', 'blocs', 'collapsed', 'listMode', 'notify', 'lastNotify', 'lastExport', 'exportSnooze', 'since', 'qLater']; // réglages propres à chaque appareil
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   let cfg = read(KEY), status = cfg ? 'idle' : 'off', error = '', timer = null, running = false, again = false, applying = false, typed = 0, remote = null;
   const keepCfg = x => { cfg = { ...cfg, ...x }; try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
@@ -561,7 +563,7 @@ const SYNC = (() => {
     const left = cfg && cfg.since ? Math.ceil((cfg.since + 366 * 864e5 - Date.now()) / 864e5) : 999, bad = cfg && cfg.stopped;
     if (!bad && left > 21) return '';
     const sub = bad ? esc(error || 'Les changements faits ici ne partent plus vers tes autres appareils.') : 'Crée une nouvelle clé GitHub et colle-la ici : rien ne sera perdu.';
-    return `<section class="card mb-6 flex flex-col gap-4 ${bad ? 'border-red-500/30 bg-red-500/[0.06]' : 'border-amber-500/30 bg-amber-500/[0.06]'} p-5 sm:flex-row sm:items-center"><span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${TONES[bad ? 'red' : 'amber']}"><i data-lucide="${bad ? 'cloud-alert' : 'key-round'}" class="h-5 w-5"></i></span><div class="min-w-0 flex-1"><h2 class="font-bold">${bad ? 'Synchronisation arrêtée' : `Ta clé de synchronisation expire ${left > 0 ? `dans ${left} jour${pl(left)}` : 'aujourd’hui'}`}</h2><p class="text-sm muted">${sub}</p></div><button type="button" class="btn btn-primary shrink-0" data-action="nav" data-view="settings">${bad ? 'Réparer' : 'Renouveler'}</button></section>`;
+    return bannerLine(bad ? 'red' : 'amber', bad ? 'cloud-alert' : 'key-round', bad ? 'Synchronisation arrêtée' : `Ta clé de synchronisation expire ${left > 0 ? `dans ${left} jour${pl(left)}` : 'aujourd’hui'}`, sub, `<button type="button" class="btn btn-primary shrink-0 px-3" data-action="nav" data-view="settings">${bad ? 'Réparer' : 'Renouveler'}</button>`);
   }
   /* Nouvelle clé sur un appareil déjà connecté */
   const renew = () => cfg && (cfg.stopped || (cfg.since && Date.now() > cfg.since + 345 * 864e5));

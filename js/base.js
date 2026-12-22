@@ -100,9 +100,8 @@ const TONES = {
 };
 
 const VIEWS = {
-  semaine:   { label: 'Ma semaine', tab: 'Ma semaine',              icon: 'calendar-days',    sub: 'Ce qui t’attend du lundi au dimanche' },
+  semaine:   { label: 'Aujourd’hui',              icon: 'house',            sub: 'Ta journée, ta semaine et la suite' },
   bilan:     { label: 'Bilan',                    icon: 'sparkles',         sub: 'La semaine en un coup d’œil' },
-  overview:  { label: 'Vue d’ensemble',          icon: 'layout-dashboard', sub: 'Alertes et échéances en un coup d’œil' },
   all:       { label: 'Toutes les échéances', tab: 'Toutes',     icon: 'list-checks',      sub: 'Recherche, filtre et valide tes tâches' },
   questionnaire: { label: 'Questionnaire', icon: 'clipboard-list', sub: 'Pré-remplis ton hub en répondant à quelques questions' },
   timeline:  { label: 'Calendrier annuel', tab: 'Année',        icon: 'calendar-range',   sub: 'Ce qui t’attend sur les 12 prochains mois' },
@@ -214,8 +213,8 @@ const FREQ_PRESETS = [['Une fois', 0, 'once'], ['Quotidien', 1, 'day'], ['Hebdo'
 const DATE_CHIPS = [['Aujourd’hui', '0'], ['+1 mois', '1m'], ['+3 mois', '3m'], ['+6 mois', '6m'], ['+1 an', '1y'], ['Je viens de le faire', 'done']];
 /* Habillage : couleurs (« clair » ou un des trois sombres) et façon d'afficher l'accueil ; chaque appareil a les siens */
 const LOOKS = { nuit: ['Nuit', 'moon', 'Bleu nuit, celui d’origine', '#0b0d17'], clair: ['Clair', 'sun', 'Pour le plein jour', '#f4f5fb'], noir: ['Noir profond', 'circle', 'Économise la batterie', '#000000'], foret: ['Forêt', 'trees', 'Vert sombre, plus doux', '#0f1813'] };
-const HOMES = { liste: ['Liste', 'list-checks', 'Retards, aujourd’hui et demain'], agenda: ['Agenda', 'calendar-days', 'Jour par jour'], focus: ['Une à la fois', 'target', 'La plus pressée en grand'] };
-const DEFAULT_SETTINGS = { theme: 'dark', look: 'nuit', home: 'liste', collapsed: false, listMode: 'cards', urgentDays: 7, soonDays: 30, qDone: false, qLater: false, since: 0, lastExport: 0, exportSnooze: 0, notify: false, lastNotify: '' };
+const HOMES = { liste: ['Aujourd’hui', 'house', 'Ta journée, ta semaine et la suite'], agenda: ['Agenda', 'calendar-days', 'Jour par jour'], focus: ['Une à la fois', 'target', 'La plus pressée en grand'] };
+const DEFAULT_SETTINGS = { theme: 'dark', look: 'nuit', home: 'liste', blocs: { ordre: [], off: [] }, collapsed: false, listMode: 'cards', urgentDays: 7, soonDays: 30, qDone: false, qLater: false, since: 0, lastExport: 0, exportSnooze: 0, notify: false, lastNotify: '' };
 
 /* ============================================================
    Modèle

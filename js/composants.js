@@ -14,6 +14,8 @@ function kpi({ icon, label, value, sub = '', tone = 'indigo', attrs = '', small 
 function panelHead(icon, tone, title, sub, extra = '') {
   return `<div class="mb-4 flex items-center gap-3"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl ${TONES[tone]}"><i data-lucide="${icon}" class="h-[18px] w-[18px]"></i></span><div class="min-w-0 flex-1"><h2 class="font-bold leading-tight">${title}</h2><p class="truncate text-xs muted">${sub}</p></div>${extra}</div>`;
 }
+/* Bandeau d'une ligne (le détail n'apparaît que sur grand écran) */
+const bannerLine = (tone, icon, title, sub, btns) => `<section class="card mb-5 flex flex-wrap items-center justify-end gap-x-2 gap-y-2 py-2.5 pl-3.5 pr-2.5"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl ${TONES[tone]}"><i data-lucide="${icon}" class="h-[18px] w-[18px]"></i></span><p class="min-w-0 flex-1 basis-32 pl-1 text-sm leading-snug"><b>${title}</b><span class="hidden muted xl:inline"> · ${sub}</span></p>${btns}</section>`;
 const linkBtn = (attrs, label) => `<button type="button" class="btn btn-ghost shrink-0 px-2.5 py-1.5 text-xs" ${attrs}>${label}<i data-lucide="arrow-right" class="h-3.5 w-3.5"></i></button>`;
 const smallEmpty = (icon, t, sub) => `<div class="grid place-items-center rounded-2xl border border-dashed border-slate-300/80 px-4 py-10 text-center dark:border-white/10"><span class="grid h-11 w-11 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-500"><i data-lucide="${icon}" class="h-5 w-5"></i></span><p class="mt-3 text-sm font-semibold">${t}</p><p class="mt-0.5 text-xs muted">${sub}</p></div>`;
 
@@ -195,8 +197,8 @@ function moduleLine(it) {
   const s = [quiet ? `<span class="muted">Reconduit le ${shortDate(parse(it.nextDate))}</span>` : `<span class="${relCls(st)}">${relLabel(it)}</span>`, `<span class="muted">${freqLabel(it.freq)}${it.km ? `, ${nfInt.format(it.km)} km` : ''}</span>`, it.asset && `<span class="muted">${esc(it.asset)}</span>`].filter(Boolean).join('<span class="muted"> · </span>');
   return lineItem(it, { sub: s, right: it.cost ? `<span class="shrink-0 text-right text-sm font-bold leading-tight tabular-nums">${costText(it).replace(/\/(mois|an)$/, '<span class="block text-xs font-medium muted">par $1</span>')}</span>` : lineDate(it), extra: trackLine(it) + tagVerify(it) });
 }
-function rowItem(it, { cost = true } = {}) {
-  return lineItem(it, { sub: `<span class="${relCls(dispStatus(it))}">${relLabel(it)}</span> <span class="muted">· ${fmtWhen(it)}</span>`, right: cost && it.cost ? `<div class="hidden text-sm font-semibold tabular-nums sm:block">${costText(it)}</div>` : '' });
+function rowItem(it) {
+  return lineItem(it, { sub: `<span class="${relCls(dispStatus(it))}">${relLabel(it)}</span> <span class="muted">· ${fmtWhen(it)}</span>`, right: it.cost ? `<div class="hidden text-sm font-semibold tabular-nums sm:block">${costText(it)}</div>` : '' });
 }
 const lineGroup = (title, n, lines, cls = '') => `<section class="mb-5"><h2 class="titre-g ${cls}">${title}<small>${n}</small></h2><ul class="card groupe overflow-hidden">${lines.join('')}</ul></section>`;
 

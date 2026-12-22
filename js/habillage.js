@@ -20,7 +20,7 @@ function navBadge(key) {
 }
 /* Espaces : la barre du bas (téléphone) et la barre latérale (ordinateur) ; leurs pages sont les onglets du haut */
 const SPACES = {
-  accueil:   { label: 'Accueil',   icon: 'house',         tabs: ['semaine', 'bilan', 'overview', 'timeline'] },
+  accueil:   { label: 'Accueil',   icon: 'house',         tabs: ['semaine', 'timeline', 'bilan'] },
   echeances: { label: 'Échéances', icon: 'list-checks',   tabs: ['all', 'routines', 'vehicules', 'contrats', 'logement', 'admin', 'urgence'] },
   vie:       { label: 'Vie perso', icon: 'heart',         tabs: ['loisirs', 'sport', 'forme', 'projets', 'minitaku', 'carnet'] },
   courses:   { label: 'Courses',   icon: 'shopping-cart', tabs: ['courses'] },
@@ -110,7 +110,7 @@ function renderHeader() {
   const v = VIEWS[ui.view];
   const home = ui.view === 'semaine';
   fEl('page-title').textContent = home ? cap(dfDayLong.format(today())) : v.label;
-  fEl('page-sub').textContent = home ? 'Ma semaine' : v.sub;
+  fEl('page-sub').textContent = home ? 'Aujourd’hui' : v.sub;
   const n = urgentCount();
   const tb = fEl('theme-btn');
   tb.innerHTML = `<i data-lucide="${isDark() ? 'sun' : 'moon'}" class="h-[18px] w-[18px]"></i>`;
@@ -122,10 +122,9 @@ function renderHeader() {
 }
 function viewHTML(v) {
   let html;
-  if (v === 'semaine') html = BILAN.teaser() + LIFE.weekView();
+  if (v === 'semaine') html = LIFE.weekView();
   else if (v === 'bilan') html = BILAN.view();
   else if (v === 'urgence') html = URGENCE.view();
-  else if (v === 'overview') html = viewOverview();
   else if (v === 'all') html = viewAll();
   else if (v === 'timeline') html = viewTimeline();
   else if (v === 'settings') html = viewSettings();
@@ -211,6 +210,7 @@ function route() {
   // raccourcis de l'icône (appui long sur le téléphone)
   if (v === 'ajouter') { v = 'semaine'; history.replaceState(null, '', '#/semaine'); setTimeout(openQuick, 60); }
   if (v === 'partage') { v = 'semaine'; history.replaceState(null, '', '#/semaine'); setTimeout(takeShared, 60); }
+  if (v === 'overview') { v = 'semaine'; history.replaceState(null, '', '#/semaine'); } // ancienne « Vue d'ensemble », réunie à l'accueil
   const prev = ui.view, was = ui.note;
   ui.view = VIEWS[v] ? v : 'semaine';
   ui.note = v === 'carnet' && note ? cleanId(note) : '';
@@ -223,7 +223,7 @@ function route() {
 function nav(view, opts = {}) {
   if (!VIEWS[view]) view = 'semaine';
   ui.status = opts.status || 'all';
-  ui.cat = 'all'; ui.filters = false; ui.month = 0; ui.weekDay = '';
+  ui.cat = 'all'; ui.filters = false; ui.month = 0; ui.weekDay = ''; ui.homeEdit = false;
   LIFE.closeForms(); if (ui.hit) LIFE.reveal(view, ui.hit);
   const h = '#/' + view + (opts.note ? '/' + opts.note : '');
   if (location.hash !== h) location.hash = h; else route();

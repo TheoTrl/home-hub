@@ -679,17 +679,16 @@ const LIFE = (() => {
   const shortDay = d => `<span class="sm:hidden">${d.slice(0, 3)}.</span><span class="hidden sm:inline">${d}</span>`;
   /* Onglet « Aujourd'hui » : la séance, les repas et les bonnes habitudes du jour */
   function formeJour() {
-    const l = state.life, sp = l.sport, ti = todayIdx(), st = sportStats(), d = sp.days[ti], [midi, soir] = mealsOf(fmt(today()));
+    const l = state.life, ti = todayIdx(), d = l.sport.days[ti], [midi, soir] = mealsOf(fmt(today()));
     const now = sessionFor(fmt(today())), go = now && now.list.length && !d.done ? (now.ok.size ? `Reprendre la séance (${now.ok.size}/${now.list.length})` : 'Commencer la séance') : '';
-    const target = st.goal || st.planned, goals = [num(l.coach.kcal) && `${nfInt.format(num(l.coach.kcal))} kcal`, num(l.coach.prot) && `${nfInt.format(num(l.coach.prot))} g de protéines`].filter(Boolean).join(' · ');
+    const goals = [num(l.coach.kcal) && `${nfInt.format(num(l.coach.kcal))} kcal`, num(l.coach.prot) && `${nfInt.format(num(l.coach.prot))} g de protéines`].filter(Boolean).join(' · ');
     const meal = (icon, label, t) => `<li class="ligne pr-3" ${toForme('menus', ti)}>${iconTile(icon, 'orange')}<div class="min-w-0 flex-1"><div class="text-[13px] leading-snug muted">${label}</div>${lineTitle(t ? esc(t) : '<span class="font-medium muted">Pas encore choisi</span>')}</div></li>`;
     const shop = l.shopping.filter(i => !i.done).length;
     return `<div class="grid items-start gap-x-6 xl:grid-cols-2"><div class="min-w-0">
       <section class="card mb-5 p-4 sm:p-5">
         <div class="flex items-center gap-3">${iconTile(d.a.trim() ? 'dumbbell' : 'sofa', d.a.trim() ? 'emerald' : 'indigo')}<div class="min-w-0 flex-1 ${d.a.trim() ? 'cursor-pointer' : ''}" ${d.a.trim() ? toForme('seances', ti) : ''}><p class="text-[13px] leading-snug muted">Séance du jour</p><h2 class="text-xl font-extrabold leading-snug [overflow-wrap:anywhere] ${d.done ? 'fait' : ''}">${d.a.trim() ? esc(d.a) : 'Repos'}</h2>${d.a.trim() && num(d.min) ? `<p class="text-sm muted">${num(d.min)} minutes</p>` : ''}</div>${d.a.trim() ? rond(`sport.days.${ti}.done`, d.done, 'Séance faite') : ''}</div>
         ${go ? `<button type="button" class="btn btn-primary mt-4 min-h-[48px] w-full" data-action="forme" data-value="seances" data-recap="seance-${ti}">${ic('play')}${go}</button>` : ''}
-        <div class="mt-4 grid grid-cols-7 gap-1">${sp.days.map((x, i) => `<div class="text-center" title="${esc(x.a.trim() || 'Repos')}"><span class="text-xs font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[i].slice(0, 3)}.</span><span class="mx-auto mt-1 grid h-9 w-9 place-items-center rounded-full ${x.done && x.a.trim() ? 'bg-emerald-500 text-white' : x.a.trim() ? 'border-2 border-emerald-500/60' : 'bg-slate-900/[0.05] dark:bg-white/[0.06]'}">${x.done && x.a.trim() ? ic('check') : ''}</span></div>`).join('')}</div>
-        <p class="mt-3 text-sm font-semibold">${target ? `${st.done} séance${pl(st.done)} sur ${target} cette semaine` : 'Aucune séance prévue cette semaine'}</p>
+        ${SPORT.weekDots()}
       </section>
       ${lineGroup('Au menu', goals, [meal('sun', 'Midi', midi), meal('moon', 'Soir', soir)])}
       <button type="button" class="card mb-5 flex min-h-[56px] w-full items-center gap-3 px-4 text-left" data-action="nav" data-view="courses">${ic('shopping-cart', 'h-5 w-5 text-indigo-600 dark:text-indigo-300')}<span class="flex-1 text-[15px] font-semibold">${shop ? `${shop} article${pl(shop)} à acheter` : 'Rien à acheter'}</span>${ic('chevron-right', 'h-5 w-5 muted')}</button>
@@ -1251,24 +1250,7 @@ const LIFE = (() => {
   }
 
   /* ---------- Carte de la vue d'ensemble ---------- */
-  function overviewCard() {
-    const l = state.life, late = l.people.filter(p => seen(p).late), st = sportStats(), salon = nextSalon();
-    const next = l.outings.filter(o => !o.done && o.d && daysUntil(o.d) >= 0).sort(byD)[0];
-    const steps = upcomingSteps(30), shown = steps.slice(0, 6);
-    const tile = (view, icon, tone, label, value, sub) => `<button type="button" data-action="nav" data-view="${view}" class="flex min-w-0 items-start gap-3 rounded-xl border border-slate-200/70 p-3 text-left transition hover:-translate-y-0.5 hover:border-slate-300 dark:border-white/[0.06] dark:hover:border-white/15"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl ${TONES[tone]}">${ic(icon, 'h-[18px] w-[18px]')}</span><span class="min-w-0"><span class="block text-xs font-semibold muted">${label}</span><span class="block truncate font-bold">${value}</span><span class="block truncate text-xs muted">${sub}</span></span></button>`;
-    return `<section class="card mb-6 p-5">${panelHead('heart-handshake', 'emerald', 'Vie perso', 'Proches, sorties, sport, projets et Minitaku', linkBtn('data-action="nav" data-view="projets"', 'Projets'))}
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        ${tile('loisirs', 'users', late.length ? 'orange' : 'emerald', 'Proches à revoir', late.length ? `${late.length} personne${pl(late.length)}` : 'Personne', late.length ? esc(late.map(p => p.name || 'Sans nom').join(', ')) : l.people.length ? 'Tout le monde est à jour' : 'Ajoute tes proches')}
-        ${tile('loisirs', 'calendar-heart', 'sky', 'Prochaine sortie', next ? esc(next.t || 'Sortie') : 'Rien de prévu', next ? `${fmtDate(next.d)} · ${relD(next.d)}` : 'Organise quelque chose !')}
-        ${tile('forme', 'dumbbell', st.goal && st.done >= st.goal ? 'emerald' : 'indigo', 'Sport cette semaine', `${st.done}/${st.goal || st.planned || '—'} séance${pl(st.goal || st.planned)}`, st.planned ? `${st.mins} min d’activité` : 'Prépare ton programme')}
-        ${tile('minitaku', 'store', 'violet', 'Prochain salon Minitaku', salon ? esc(salon.name || 'Salon') : 'Aucun', salon ? `${fmtDate(salon.date)} · ${relD(salon.date)}` : 'Repère tes prochains salons')}
-      </div>
-      ${(() => { const b = birthdays(14); return b.length ? `<div class="mt-4 flex flex-wrap gap-2">${b.map(x => `<button type="button" class="chip !px-2.5 !py-1 ${x.days <= 3 && !x.memory ? '!bg-orange-500/15 !text-orange-700 dark:!text-orange-300' : ''}" data-action="nav" data-view="loisirs">${ic(x.memory ? 'heart' : 'cake', 'h-3.5 w-3.5')}${esc(x.p.name)} · ${bdayLabel(x)}${x.gifts.length ? ` · ${x.gifts.length} idée${pl(x.gifts.length)}` : ''}</button>`).join('')}</div>` : ''; })()}
-      ${shown.length ? `<div class="mt-4"><p class="mb-1 px-1 text-xs font-semibold muted">Étapes en retard ou dans les 30 jours</p><ul class="-mx-1 space-y-0.5">${shown.map(x => `<li class="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03]">${check(`${x.path}.done`, false, 'Marquer comme fait')}<span class="min-w-0 flex-1 truncate text-sm">${esc(x.i.t)}</span><button type="button" class="chip hidden max-w-[12rem] truncate sm:inline-flex" data-action="nav" data-view="${x.view}">${esc(x.src)}</button>${dueTag(x.i.d, false, '')}</li>`).join('')}</ul>${steps.length > shown.length ? `<p class="mt-1 text-center text-xs muted">+ ${steps.length - shown.length} autre${pl(steps.length - shown.length)}</p>` : ''}</div>` : ''}
-    </section>`;
-  }
-
-  /* ---------- Ma semaine (accueil) ---------- */
+  /* ---------- Accueil « Aujourd'hui » : la semaine ---------- */
   /* Ce qui tombe dans la semaine, du lundi au dimanche (off = 0 : en cours, 1 : la suivante).
      Tout ce qui est dépassé va dans « late », quelle que soit la semaine : les jours ne gardent que l'à-venir. */
   function weekData(off = 0) {
@@ -1298,9 +1280,10 @@ const LIFE = (() => {
   const toView = (v, recap) => `data-action="nav" data-view="${v}" ${recap ? `data-recap="${esc(recap)}"` : ''} tabindex="0"`, toForme = (v, i) => `data-action="forme" data-value="${v}" ${i >= 0 ? `data-recap="${v === 'menus' ? 'menu' : 'seance'}-${i}"` : ''} tabindex="0"`;
   const stepRecap = path => { const [list, id] = path.split('.'); return list === 'projects' ? 'projet-' + id : list === 'salons' ? 'salon-' + id : ''; };
   const stepEv = x => ({ icon: x.view === 'minitaku' ? 'store' : 'rocket', tone: x.view === 'minitaku' ? 'violet' : 'indigo', t: esc(x.i.t), sub: esc(x.src), attrs: toView(x.view, stepRecap(x.path)), right: s => rond(`${x.path}.done`, false, 'Fait', s) });
-  const sportEv = (i, off) => { const d = state.life.sport.days[i]; return { icon: 'dumbbell', tone: 'emerald', t: esc(d.a), sub: num(d.min) ? `${num(d.min)} min` : '', done: !off && d.done, attrs: toForme('seances', i), right: s => (off ? '' : rond(`sport.days.${i}.done`, d.done, 'Séance faite', s)) }; };
+  const sportEv = (i, off) => { const d = state.life.sport.days[i]; return { icon: 'dumbbell', tone: 'emerald', sport: true, t: esc(d.a), sub: num(d.min) ? `${num(d.min)} min` : '', done: !off && d.done, attrs: toForme('seances', i), right: s => (off ? '' : rond(`sport.days.${i}.done`, d.done, 'Séance faite', s)) }; };
   const mealsOf = date => { const m = state.life.meals[(parse(date).getDay() + 6) % 7]; return [m.midi.trim(), m.soir.trim()]; };
   const dayIdx = date => (parse(date).getDay() + 6) % 7;
+  const cancelEv = x => ({ icon: 'calendar-x', tone: 'amber', t: `Dernier jour pour résilier : ${esc(x.it.title)}`, sub: `Sinon reconduit le ${fmtDate(x.ci.term)}`, attrs: `data-action="edit" data-id="${x.it.id}" tabindex="0"` });
   /* Tout ce qui tombe un jour donné, dans l'ordre d'affichage (les menus à part) */
   function dayEvents(d, off) {
     const l = state.life, si = dayIdx(d.date);
@@ -1309,14 +1292,14 @@ const LIFE = (() => {
       ...d.bdays.map(x => ({ icon: x.memory ? 'heart' : 'cake', tone: x.memory ? 'violet' : 'orange', t: esc(bdayTitle(x)), sub: [x.age && `${x.age} ans`, x.gifts.length && `${x.gifts.length} idée${pl(x.gifts.length)} cadeau`].filter(Boolean).join(' · '), attrs: toView('loisirs') })),
       ...d.outings.map(o => ({ icon: 'calendar-heart', tone: 'sky', t: esc(o.t || 'Sortie'), sub: [o.who && `Avec ${o.who}`, o.place].filter(Boolean).map(esc).join(' · '), attrs: toView('loisirs', 'sortie-' + o.id) })),
       ...tripsOn(d.date).map(x => ({ icon: 'plane', tone: 'sky', t: `${esc(x.p.title.replace(/\s*\([^)]*\)\s*$/, '') || 'Voyage')}${x.plan ? ` : jour ${x.n}` : ''}`, sub: esc(x.t.length > 110 ? x.t.slice(0, 108).trim() + '…' : x.t), attrs: toView('projets', x.recap) })),
-      ...d.cancels.map(x => ({ icon: 'calendar-x', tone: 'amber', t: `Dernier jour pour résilier : ${esc(x.it.title)}`, sub: `Sinon reconduit le ${fmtDate(x.ci.term)}`, attrs: `data-action="edit" data-id="${x.it.id}" tabindex="0"` })),
+      ...d.cancels.map(cancelEv),
       ...d.items.map(it => ({ it })),
       ...d.steps.map(stepEv),
       ...(l.sport.days[si].a.trim() ? [sportEv(si, off)] : []),
     ];
   }
   const evLine = e => e.it ? lineItem(e.it, { sub: e.sub ?? `<span class="muted">${evSub(e)}</span>` })
-    : `<li class="ligne ${e.right ? '' : 'pr-3'}" ${evAttrs(e)}><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES[e.tone]}">${ic(e.icon)}</span><div class="min-w-0 flex-1">${lineTitle(`<span class="${e.done ? 'fait' : ''}">${e.t}</span>`)}${e.sub ? `<div class="text-[13px] leading-snug muted">${e.sub}</div>` : ''}</div>${e.right ? e.right('') : ''}</li>`;
+    : `<li class="ligne ${e.right ? '' : 'pr-3'}" ${evAttrs(e)}><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES[e.tone]}">${ic(e.icon)}</span><div class="min-w-0 flex-1">${lineTitle(`<span class="${e.done ? 'fait' : ''}">${e.t}</span>`)}${e.sub ? `<div class="text-[13px] leading-snug muted">${e.sub}</div>` : ''}</div>${e.side || ''}${e.right ? e.right('') : ''}</li>`;
   const mealEv = date => { const [m, s] = mealsOf(date); return m || s ? { icon: 'utensils', tone: 'orange', t: [m, s].filter(Boolean).map(esc).join(', puis '), sub: m && s ? 'Menus de midi et du soir' : m ? 'Menu de midi' : 'Menu du soir', attrs: toForme('menus', dayIdx(date)) } : null; };
   const lateEvs = w => [...w.late.items.map(it => ({ it, sub: `<span class="${REL_CLS.late}">${relLabel(it)}</span>${it.asset ? `<span class="muted"> · ${esc(it.asset)}</span>` : ''}` })), ...w.late.steps.map(x => ({ ...stepEv(x), sub: `<span class="${REL_CLS.late}">En retard de ${humanDur(-daysUntil(x.i.d))}</span> · ${esc(x.src)}` }))];
   const dayName = date => { const n = daysUntil(date); return n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : `${DAYS[dayIdx(date)]} ${parse(date).getDate()}`; };
@@ -1329,28 +1312,22 @@ const LIFE = (() => {
   const doneLine = x => `<li class="ligne pr-3" ${x.id ? `data-action="edit" data-id="${x.id}" tabindex="0"` : ''}><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES.emerald}">${ic('check')}</span><div class="min-w-0 flex-1">${lineTitle(esc(x.t))}</div></li>`;
   const weekSeg = off => `<div class="choix" role="group" aria-label="Semaine affichée">${['Cette semaine', 'Semaine prochaine'].map((t, i) => `<button type="button" class="${off === i ? 'on' : ''}" data-action="week" data-value="${i}" aria-pressed="${off === i}">${t}</button>`).join('')}</div>`;
   const doneText = c => `${c.done.length} faite${pl(c.done.length)} sur ${c.total}`;
-  function weekTiles() {
-    const shop = state.life.shopping.filter(i => !i.done).length, nb = birthdays(366).find(x => !x.memory), salon = nextSalon();
-    const tile = (view, icon, a, b) => `<button type="button" class="card flex min-w-0 items-center gap-3 p-3.5 text-left transition hover:shadow-md" data-action="nav" data-view="${view}"><span class="text-indigo-600 dark:text-indigo-300">${ic(icon, 'h-5 w-5')}</span><span class="min-w-0"><span class="block truncate text-sm font-bold">${a}</span><span class="block truncate text-xs muted">${b}</span></span></button>`;
-    return `<div class="mb-5 mt-1 grid gap-2.5 sm:grid-cols-3">${tile('courses', 'shopping-cart', shop ? `${shop} article${pl(shop)} à acheter` : 'Rien à acheter', 'Courses')}${nb ? tile('loisirs', 'cake', `${esc(nb.p.name)}, ${bdayLabel(nb)}`, 'Prochain anniversaire') : ''}${salon ? tile('minitaku', 'store', `${esc(salon.name || 'Salon')}, ${relD(salon.date)}`, 'Prochain salon') : ''}</div>`;
-  }
-
-  /* Accueil 1 : la liste (retards, aujourd'hui, la suite de la semaine) */
+  /* La semaine sur téléphone : une frise de sept jours, puis la suite (aujourd'hui est déjà en haut de la page) */
   function weekList(c) {
     const { w, off, T } = c, dates = Array.from({ length: 7 }, (_, i) => fmt(addDays(parse(w.start), i)));
-    const sel = dates.includes(ui.weekDay) ? ui.weekDay : '', late = lateEvs(w);
+    const sel = dates.includes(ui.weekDay) ? ui.weekDay : '';
     const count = d => { const x = w.days.find(y => y.date === d); return x ? dayEvents(x, off).filter(e => !e.done).length : 0; };
     const strip = `<div class="mb-4 grid grid-cols-7 gap-1">${dates.map(d => { const n = count(d), past = d < T, on = sel ? d === sel : d === T; return `<button type="button" class="flex h-[4.25rem] flex-col items-center justify-center gap-0.5 rounded-2xl transition ${on ? 'bg-indigo-600 text-on' : past ? 'muted' : 'hover:bg-slate-900/5 dark:hover:bg-white/[0.06]'} ${d === T && !on ? 'ring-2 ring-inset ring-indigo-500/60' : ''}" data-action="week-day" data-value="${d}" aria-pressed="${d === sel}" aria-label="${DAYS[dayIdx(d)]} ${parse(d).getDate()}${n ? `, ${n} à faire` : ''}"><span class="text-xs font-semibold">${DAYS[dayIdx(d)].slice(0, 3)}.</span><span class="text-lg font-extrabold leading-tight tabular-nums">${parse(d).getDate()}</span><span class="flex h-[5px] gap-[3px]">${'<i class="h-[5px] w-[5px] rounded-full bg-current"></i>'.repeat(Math.min(n, 4))}</span></button>`; }).join('')}</div>`;
     const next = `<button type="button" class="-my-2 inline-flex min-h-[40px] items-center gap-1 text-[13px] font-bold text-indigo-700 dark:text-indigo-300" data-action="week" data-value="${off ? 0 : 1}">${off ? `${ic('chevron-left')}Cette semaine` : `Semaine prochaine${ic('chevron-right')}`}</button>`;
-    const progress = `<div class="mb-5"><div class="mb-1.5 flex items-center justify-between gap-3 text-[13px] font-semibold"><span>${off ? 'La semaine prochaine' : doneText(c)}</span>${next}</div>${off ? '' : `<div class="flex" title="Fait cette semaine">${bar(c.total ? c.done.length / c.total : 0, 'bg-emerald-500')}</div>`}</div>`;
-    const days = w.days.filter(d => !sel || d.date === sel).map(d => {
+    const head = `<div class="mb-2 flex items-center justify-between gap-3"><h2 class="titre-g !mb-0">${off ? 'La semaine prochaine' : 'La semaine'}</h2>${next}</div>`;
+    const progress = off ? '' : `<div class="mb-4 flex items-center gap-3 px-1 text-[13px] font-semibold" title="Fait cette semaine">${bar(c.total ? c.done.length / c.total : 0, 'bg-emerald-500')}<span class="shrink-0 muted">${doneText(c)}</span></div>`;
+    const days = w.days.filter(d => (sel ? d.date === sel : off || d.date !== T)).map(d => {
       const evs = dayEvents(d, off), meal = !off && (sel || daysUntil(d.date) <= 1) ? mealEv(d.date) : null;
       return evs.length || meal ? lineGroup(dayName(d.date), evs.filter(e => !e.done).length || '', [...evs.map(evLine), ...(meal ? [evLine(meal)] : [])]) : '';
     }).join('');
     const past = sel && sel < T ? c.done.filter(x => x.date === sel) : [];
-    const lateHtml = late.length && (!sel || sel === T) ? lineGroup('En retard', late.length, late.slice(0, 8).map(evLine), 'text-red-600 dark:text-red-400') + (late.length > 8 ? `<p class="-mt-3 mb-5 text-center text-xs"><button type="button" class="muted hover:underline" data-action="goto" data-view="all" data-status="late">+ ${late.length - 8} autres en retard</button></p>` : '') : '';
-    const body = lateHtml + (past.length ? lineGroup(`Fait le ${DAYS[dayIdx(sel)].toLowerCase()} ${parse(sel).getDate()}`, past.length, past.map(doneLine)) : '') + days;
-    return strip + progress + (body || smallEmpty('sun', sel ? 'Rien ce jour-là' : 'Rien de prévu', sel && sel < T ? 'Aucune tâche validée ce jour-là.' : 'Profite de ton temps libre !')) + (sel ? `<p class="mt-4 text-center"><button type="button" class="btn btn-soft" data-action="week-day" data-value="${sel}">Revoir toute la semaine</button></p>` : '');
+    const body = (past.length ? lineGroup(`Fait le ${DAYS[dayIdx(sel)].toLowerCase()} ${parse(sel).getDate()}`, past.length, past.map(doneLine)) : '') + days;
+    return head + strip + progress + (body || `<p class="mb-5 px-1 text-sm muted">${sel ? (sel < T ? 'Aucune tâche validée ce jour-là.' : 'Rien ce jour-là.') : 'Plus rien de prévu d’ici dimanche.'}</p>`) + (sel ? `<p class="mb-5 text-center"><button type="button" class="btn btn-soft" data-action="week-day" data-value="${sel}">Revoir toute la semaine</button></p>` : '');
   }
 
   /* Accueil 2 : l'agenda, jour par jour */
@@ -1395,28 +1372,140 @@ const LIFE = (() => {
   /* Accueil sur grand écran : les sept jours côte à côte */
   function weekBoard(c) {
     const { w, off, T } = c;
-    const mini = e => { const col = evCol(e); const r = e.it ? roundDone(e.it, 's') : e.right ? e.right('s') : ''; return `<div class="relative cursor-pointer rounded-xl px-2.5 pb-2.5 pt-1.5 transition hover:brightness-110" style="background:${hexA(col, 0.12)}" ${evAttrs(e).replace('data-swipe', '')}><div class="flex h-8 items-center justify-between"><span style="color:${col}">${ic(evIcon(e))}</span><span class="-mr-1.5 flex">${r}</span></div><div class="text-[13px] font-semibold leading-snug [overflow-wrap:break-word] ${e.done ? 'fait' : ''}">${evTitle(e)}</div>${evSub(e) ? `<div class="mt-0.5 text-xs leading-snug muted">${evSub(e)}</div>` : ''}</div>`; };
+    const mini = e => { const col = evCol(e); const r = e.it ? roundDone(e.it, 's') : e.right ? e.right('s') : ''; return `<div class="relative cursor-pointer rounded-xl px-2.5 pb-2.5 pt-1.5 transition hover:brightness-110" style="background:${hexA(col, 0.12)}" ${evAttrs(e).replace('data-swipe', '')}><div class="flex h-8 items-center justify-between"><span style="color:${col}">${ic(evIcon(e))}</span><span class="-mr-1.5 flex">${r}</span></div><div class="hyphens-auto text-[13px] font-semibold leading-snug [overflow-wrap:break-word] ${e.done ? 'fait' : ''}">${evTitle(e)}</div>${evSub(e) ? `<div class="mt-0.5 text-xs leading-snug muted">${evSub(e)}</div>` : ''}</div>`; };
     const col = date => {
       const now = date === T, d = w.days.find(x => x.date === date), [m, s] = off ? ['', ''] : mealsOf(date);
       const inner = d ? dayEvents(d, off).map(mini).join('') : c.done.filter(x => x.date === date).map(x => `<div class="flex items-start gap-1.5 rounded-xl bg-slate-900/[0.04] px-2 py-2 dark:bg-white/[0.05]"><span class="pt-0.5 text-emerald-600 dark:text-emerald-400">${ic('check')}</span><span class="min-w-0 text-xs font-medium leading-snug muted [overflow-wrap:break-word]">${esc(x.t)}</span></div>`).join('');
-      return `<section class="card flex min-h-[24rem] min-w-0 flex-col gap-2 p-2.5 ${now ? '!border-indigo-500/50 !bg-indigo-500/10' : ''}"><h3 class="flex items-baseline justify-between px-1 pb-1 text-sm font-bold ${now ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[dayIdx(date)].slice(0, 3)}.<span class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">${parse(date).getDate()}</span></h3>${inner}${m || s ? `<button type="button" class="mt-auto border-t border-slate-200/70 px-1 pt-2 text-left text-xs font-medium leading-relaxed muted dark:border-white/[0.07]" ${toForme('menus', dayIdx(date))}>${[m, s].filter(Boolean).map(t => `<span class="block">${esc(t)}</span>`).join('')}</button>` : ''}</section>`;
+      return `<section class="card flex min-h-[13rem] min-w-0 flex-col gap-2 p-2.5 ${now ? '!border-indigo-500/50 !bg-indigo-500/10' : ''}"><h3 class="flex items-baseline justify-between px-1 pb-1 text-sm font-bold ${now ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[dayIdx(date)].slice(0, 3)}.<span class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">${parse(date).getDate()}</span></h3>${inner}${m || s ? `<button type="button" class="mt-auto border-t border-slate-200/70 px-1 pt-2 text-left text-xs font-medium leading-relaxed muted dark:border-white/[0.07]" ${toForme('menus', dayIdx(date))}>${[m, s].filter(Boolean).map(t => `<span class="block">${esc(t)}</span>`).join('')}</button>` : ''}</section>`;
     };
-    const lates = lateEvs(w);
-    const late = lates.length ? `<section class="mb-4 rounded-2xl bg-red-500/10 px-4 py-2"><h2 class="flex items-center gap-2 pt-1 text-sm font-extrabold text-red-700 dark:text-red-400">${ic('triangle-alert')}En retard</h2><ul class="grid grid-cols-2 gap-x-6 2xl:grid-cols-3">${lates.slice(0, 9).map(evLine).join('')}</ul></section>` : '';
-    return `<div class="mb-4 flex flex-wrap items-center gap-4"><div class="flex-1"><h2 class="text-2xl font-extrabold tracking-tight">Semaine du ${dfDayMonth.format(parse(w.start))}</h2><p class="mt-0.5 text-sm muted">${off ? 'La semaine prochaine' : doneText(c)}</p></div><div class="w-[26rem] [&>.choix]:mb-0">${weekSeg(off)}</div></div>${late}<div class="mb-4 grid grid-cols-7 gap-2.5">${Array.from({ length: 7 }, (_, i) => col(fmt(addDays(parse(w.start), i)))).join('')}</div>`;
+    return `<div class="mb-4 flex flex-wrap items-center gap-4"><div class="flex-1"><h2 class="text-lg font-extrabold tracking-tight">Semaine du ${dfDayMonth.format(parse(w.start))}</h2><p class="mt-0.5 text-sm muted">${off ? 'La semaine prochaine' : doneText(c)}</p></div><div class="w-[22rem] [&>.choix]:mb-0">${weekSeg(off)}</div></div><div class="mb-4 grid grid-cols-7 gap-2.5">${Array.from({ length: 7 }, (_, i) => col(fmt(addDays(parse(w.start), i)))).join('')}</div>`;
   }
 
-  /* L'accueil choisi dans les Paramètres (ou tout en haut de la page) */
-  function weekView() {
-    const off = ui.weekOff ? 1 : 0, w = weekData(off), mode = state.settings.home, ti = todayIdx();
-    const done = off ? [] : weekDone(w.start, w.end), nLate = w.late.items.length + w.late.steps.length;
+  /* ---------- Accueil « Aujourd'hui » : les blocs ---------- */
+  /* [titre, icône, place] ; place sur grand écran : « large » à gauche, « carte » à droite (rangées sur deux colonnes), « plein » sur toute la largeur.
+     « demi » : petite carte, deux de front sur téléphone. L'ordre est celui d'origine. */
+  const BLOCS = {
+    sport: ['Séance du jour', 'dumbbell', 'carte'], menu: ['Menu', 'utensils', 'demi'], poids: ['Poids', 'scale', 'demi'],
+    supps: ['Compléments', 'pill', 'carte'], courses: ['Courses', 'shopping-cart', 'carte'], semaine: ['La semaine', 'calendar-days', 'plein'],
+    avenir: ['Prochaines dates', 'calendar-clock', 'large'], proches: ['Proches', 'users', 'carte'],
+  };
+  /* Ordre choisi sur cet appareil ; un bloc ajouté depuis se range après celui qui le précède à l'origine */
+  function blocOrder() {
+    const def = Object.keys(BLOCS), out = state.settings.blocs.ordre.filter(k => def.includes(k));
+    def.forEach((k, i) => { if (!out.includes(k)) out.splice(out.indexOf(def[i - 1]) + 1, 0, k); });
+    return out;
+  }
+  function onBloc(v) {
+    const [act, k] = v.split(':'), b = state.settings.blocs, order = blocOrder(), i = order.indexOf(k), j = i + (act === 'up' ? -1 : 1);
+    if (act === 'edit') ui.homeEdit = !ui.homeEdit;
+    else if (act === 'reset') state.settings.blocs = { ordre: [], off: [] };
+    else if (act === 'toggle') b.off = b.off.includes(k) ? b.off.filter(x => x !== k) : [...b.off, k];
+    else if (i >= 0 && order[j]) { [order[i], order[j]] = [order[j], order[i]]; b.ordre = order; }
+    if (act !== 'edit') save();
+    renderView();
+    const back = fEl('view').querySelector(`[data-action="bloc"][data-value="${v}"]:not(:disabled)`); if (back) back.focus({ preventScroll: true });
+  }
+  function blocEditor() {
+    const order = blocOrder(), off = state.settings.blocs.off;
+    const btn = (act, k, icon, label, dis) => `<button type="button" class="icon-btn disabled:opacity-25" data-action="bloc" data-value="${act}:${k}" aria-label="${label} : ${BLOCS[k][0]}" ${dis ? 'disabled' : ''}>${ic(icon, 'h-[18px] w-[18px]')}</button>`;
+    return `<section class="card mb-6 max-w-2xl p-4 sm:p-5"><div class="mb-2 flex items-center gap-3"><div class="min-w-0 flex-1"><h2 class="font-bold">Personnaliser l’accueil</h2><p class="text-sm muted">Sur cet appareil seulement. Les retards et la journée restent en tête.</p></div><button type="button" class="btn btn-primary shrink-0" data-action="bloc" data-value="edit">Terminé</button></div>
+      <ul class="groupe">${order.map((k, i) => { const on = !off.includes(k); return `<li class="flex min-h-[3rem] items-center gap-1"><button type="button" class="flex min-h-[2.75rem] min-w-0 flex-1 items-center gap-3 text-left" data-action="bloc" data-value="toggle:${k}" aria-pressed="${on}" title="${on ? 'Masquer' : 'Afficher'}"><span class="${on ? 'text-indigo-600 dark:text-indigo-300' : 'muted'}">${ic(on ? 'eye' : 'eye-off', 'h-[18px] w-[18px]')}</span><span class="min-w-0 flex-1 truncate text-[15px] font-semibold ${on ? '' : 'muted line-through'}">${BLOCS[k][0]}</span></button>${btn('up', k, 'arrow-up', 'Monter', i === 0)}${btn('down', k, 'arrow-down', 'Descendre', i === order.length - 1)}</li>`; }).join('')}</ul>
+      <button type="button" class="btn btn-ghost mt-2 px-2.5" data-action="bloc" data-value="reset">Revenir à l’origine</button></section>`;
+  }
+  /* Carte d'un bloc : le titre entier ouvre la page */
+  const bloc = (k, attrs, sub, body) => `<section class="card mb-3 min-w-0 p-4 xl:mb-4"><h2><button type="button" class="-mt-1.5 flex min-h-[2.5rem] w-full items-center gap-2 text-left text-[15px] font-bold" ${attrs}><span class="text-indigo-600 dark:text-indigo-300">${ic(BLOCS[k][1], 'h-[18px] w-[18px]')}</span><span class="min-w-0 flex-1 truncate">${BLOCS[k][0]}</span>${sub ? `<span class="shrink-0 text-[13px] font-semibold muted">${sub}</span>` : ''}<span class="-mr-1 shrink-0 muted">${ic('chevron-right')}</span></button></h2>${body}</section>`;
+  const goView = v => `data-action="nav" data-view="${v}"`;
+  /* Ce qui vient après la semaine en cours : échéances, étapes, résiliations, sorties, anniversaires, salons, départs */
+  function nextDates(days = 45) {
+    const from = fmt(addDays(monday(today()), 7)), to = fmt(addDays(today(), days)), inside = d => !!d && d >= from && d <= to;
+    return [
+      ...liveItems().filter(i => isReminder(i) && inside(i.nextDate)).map(it => ({ it, d: it.nextDate })),
+      ...cancelWatch().filter(x => inside(x.ci.by)).map(x => ({ ...cancelEv(x), d: x.ci.by })),
+      ...upcomingSteps(days).filter(x => inside(x.i.d)).map(x => ({ ...stepEv(x), d: x.i.d })),
+      ...between(from, to).map(e => ({ ...e, attrs: toView(e.view, e.recap) })),
+    ].sort((a, b) => a.d.localeCompare(b.d));
+  }
+  const BLOC = {
+    jour(c, shown) {
+      const evs = dayEvents(c.w.days.find(d => d.date === c.T), 0).filter(e => !(e.sport && shown.includes('sport'))), late = lateEvs(c.w), left = evs.filter(e => !e.done).length;
+      const more = late.length > 8 ? `<p class="-mt-3 mb-5 text-center"><button type="button" class="btn btn-ghost px-3 text-[13px]" data-action="goto" data-view="all" data-status="late">+ ${late.length - 8} autres en retard</button></p>` : '';
+      const s = state.life.sport.days[todayIdx()], sport = shown.includes('sport') && s.a.trim() && !s.done, soon = c.w.days.filter(d => d.date > c.T).map(d => [d, dayEvents(d, 0)[0]]).find(x => x[1]);
+      return (late.length ? lineGroup('En retard', late.length, late.slice(0, 8).map(evLine), 'text-red-600 dark:text-red-400') + more : '')
+        + (evs.length ? lineGroup('Aujourd’hui', left || '', evs.map(evLine))
+          : `<section class="mb-5"><h2 class="titre-g">Aujourd’hui</h2><div class="card flex items-center gap-3 p-4"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl ${TONES.emerald}">${ic('sun', 'h-5 w-5')}</span><p class="min-w-0 flex-1 text-[15px] font-semibold leading-snug">${sport ? 'Ta séance, et rien d’autre' : late.length ? 'Rien d’autre de prévu' : 'Rien de prévu'}<span class="block text-[13px] font-medium muted">${soon ? `Ensuite, ${dayName(soon[0].date).toLowerCase()} : ${evTitle(soon[1])}` : 'Profite de ton temps libre !'}</span></p></div></section>`);
+    },
+    sport() {
+      const sp = state.life.sport, ti = todayIdx(), d = sp.days[ti], name = d.a.trim(), p = SPORT.planFor(name), live = SPORT.current(), n = p ? p.items.filter(x => x.x.trim()).length : 0;
+      const next = sp.days.findIndex((x, i) => i > ti && x.a.trim() && !x.done), min = num(d.min) || (p ? SPORT.planMin(p) : 0);
+      const title = live ? esc(live.t) : name ? esc(name) : 'Repos', sub = live ? 'Séance en cours' : d.done && name ? 'Séance faite, bravo !' : name ? [n && `${n} exercice${pl(n)}`, min && `environ ${min} min`].filter(Boolean).join(' · ') : next >= 0 ? `Prochaine : ${DAYS[next].toLowerCase()}, ${esc(sp.days[next].a.trim())}` : 'Rien de prévu d’ici dimanche';
+      const go = (attrs, t) => `<button type="button" class="btn btn-primary mt-3 min-h-[44px] w-full" ${attrs}>${ic('play')}${t}</button>`;
+      return bloc('sport', toForme('seances', ti), '', `<div class="flex items-center gap-2"><div class="min-w-0 flex-1"><p class="text-lg font-extrabold leading-snug [overflow-wrap:anywhere] ${d.done && name && !live ? 'fait' : ''}">${title}</p>${sub ? `<p class="text-[13px] muted">${sub}</p>` : ''}</div>${name && !live ? rond(`sport.days.${ti}.done`, d.done, 'Séance faite') : ''}</div>
+        ${live ? go(goView('sport'), 'Reprendre') : name && !d.done && p ? go(`data-sport="start" data-p="${p.id}"`, 'Commencer') : ''}${SPORT.weekDots()}`);
+    },
+    menu() {
+      const ti = todayIdx(), [midi, soir] = mealsOf(fmt(today())), row = (t, v) => `<p class="text-[13px] leading-snug"><span class="block muted">${t}</span><span class="text-[15px] font-semibold [overflow-wrap:anywhere]">${v ? esc(v) : '<span class="font-medium muted">À choisir</span>'}</span></p>`;
+      return bloc('menu', toForme('menus', ti), '', `<div class="space-y-2">${row('Midi', midi)}${row('Soir', soir)}</div>`);
+    },
+    poids() {
+      const w = weightStats(), T = fmt(today()), now = state.life.poids.find(p => p.d === T && num(p.kg)), trend = w && w.perWeek != null ? `${w.perWeek > 0.05 ? '+' : w.perWeek < -0.05 ? '−' : '±'}${nf1.format(Math.abs(w.perWeek))} kg/sem.` : '';
+      return bloc('poids', toForme('poids'), '', `${w ? `<p class="text-2xl font-extrabold leading-none tabular-nums">${nf1.format(w.avg)}<span class="text-sm font-bold muted"> kg</span></p><p class="mt-1 text-[13px] leading-snug muted">${[trend || 'Moyenne sur 7 jours', w.goal && w.left > 0.05 && `encore ${nf1.format(w.left)} kg`].filter(Boolean).join(' · ')}</p>` : '<p class="text-[13px] muted">Ta première pesée :</p>'}
+        <label class="mt-2.5 flex items-center gap-2"><input class="input min-w-0 flex-1 px-3 py-1.5 tabular-nums" inputmode="decimal" enterkeyhint="done" data-pesee placeholder="Peser" value="${now ? esc(now.kg.replace('.', ',')) : ''}" aria-label="Poids du jour en kilos" /><span class="text-[13px] muted">kg</span></label>`);
+    },
+    supps() {
+      const l = [...state.life.supps].sort((a, b) => Object.keys(WHEN).indexOf(a.when) - Object.keys(WHEN).indexOf(b.when)), T = fmt(today()), left = l.filter(s => !s.log.includes(T)).length;
+      return l.length ? bloc('supps', toForme('jour'), left ? `${l.length - left}/${l.length}` : 'Tout est pris', `<ul>${l.map(s => { const on = s.log.includes(T); return `<li class="flex min-h-[2.75rem] items-center gap-2"><div class="min-w-0 flex-1">${lineTitle(`<span class="${on ? 'fait' : ''}">${esc(s.t || 'Sans nom')}</span>`)}<p class="truncate text-[13px] leading-snug muted">${[s.dose && esc(s.dose), WHEN[s.when]].filter(Boolean).join(' · ')}</p></div><label class="rond -mr-2"><input type="checkbox" data-supp="${esc(s.id)}" ${on ? 'checked' : ''} aria-label="${esc(s.t || 'Complément')} pris aujourd’hui" /></label></li>`; }).join('')}</ul>`) : '';
+    },
+    courses() {
+      const l = state.life.shopping.filter(i => !i.done).sort((a, b) => !!b.u - !!a.u);
+      return bloc('courses', goView('courses'), l.length || '', l.length ? `<ul>${l.slice(0, 5).map(i => `<li class="flex min-h-[2.75rem] items-center gap-2"><div class="min-w-0 flex-1">${lineTitle(esc(i.t))}${i.u || i.q ? `<p class="truncate text-[13px] leading-snug muted">${[i.u && '<span class="font-semibold text-red-600 dark:text-red-400">Urgent</span>', i.q && esc(i.q)].filter(Boolean).join(' · ')}</p>` : ''}</div><button type="button" class="rond -mr-2" data-course="tap" data-v="${esc(i.id)}" aria-label="${esc(i.t)} : acheté"><span>${ic('check')}</span></button></li>`).join('')}</ul>${l.length > 5 ? `<p class="mt-1 text-[13px] muted">et ${l.length - 5} autre${pl(l.length - 5)}</p>` : ''}` : '<p class="text-[13px] muted">Rien à acheter.</p>');
+    },
+    semaine: (c, shown, wide) => `<div class="pt-2">${wide ? weekBoard(c) : weekList(c)}</div>`,
+    avenir() {
+      const l = nextDates(), line = e => (e.it ? lineItem(e.it, { right: lineDate(e.it) }) : evLine({ ...e, sub: [cap(relD(e.d)), e.sub].filter(Boolean).join(' · '), side: sideText(shortDate(parse(e.d))) }));
+      return l.length ? lineGroup('Prochaines dates', l.length, l.slice(0, 8).map(line)) + (l.length > 8 ? `<p class="-mt-3 mb-5 text-center"><button type="button" class="btn btn-ghost px-3 text-[13px]" ${goView('timeline')}>Voir le calendrier${ic('arrow-right', 'h-3.5 w-3.5')}</button></p>` : '') : '';
+    },
+    proches(c, shown) {
+      const ps = state.life.people.filter(p => p.name.trim()), late = ps.filter(p => seen(p).late), bd = shown.includes('avenir') ? [] : birthdays(45).slice(0, 3), nb = birthdays(366).find(x => !x.memory); if (!ps.length) return ''; // les anniversaires sont déjà dans « Prochaines dates »
+      const row = (icon, t, sub, right = '') => `<li class="flex min-h-[2.75rem] items-center gap-3"><span class="text-indigo-600 dark:text-indigo-300">${ic(icon, 'h-[18px] w-[18px]')}</span><div class="min-w-0 flex-1">${lineTitle(t)}<p class="text-[13px] leading-snug muted">${sub}</p></div>${right}</li>`;
+      const rows = [...late.slice(0, 4).map(p => row('user-round-check', esc(p.name), `Pas vu depuis ${humanDur(seen(p).since)}`, `<button type="button" class="rond -mr-2" data-life-seen="${p.id}" title="Vu aujourd’hui" aria-label="Vu aujourd’hui : ${esc(p.name)}"><span>${ic('check')}</span></button>`)),
+        ...bd.map(x => row(x.memory ? 'heart' : 'cake', esc(bdayTitle(x)), [cap(bdayLabel(x)), x.age && `${x.age} ans`, x.gifts.length && `${x.gifts.length} idée${pl(x.gifts.length)} cadeau`].filter(Boolean).join(' · ')))];
+      return bloc('proches', goView('loisirs'), late.length ? `${late.length} à revoir` : '', rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="text-[13px] muted">Tout le monde est à jour.${nb ? ` Prochain anniversaire : ${esc(nb.p.name)}, ${bdayLabel(nb)}.` : ''}</p>`);
+    },
+  };
+  /* Pesée du jour tapée sur l'accueil : remplace celle du matin ; champ vidé = pesée retirée */
+  function weigh(v) {
+    const l = state.life.poids, T = fmt(today()), kg = num(v), p = l.find(x => x.d === T);
+    if (!String(v).trim() && p && !p.cm) l.splice(l.indexOf(p), 1);
+    else if (kg < 20 || kg > 400) { if (String(v).trim()) toast('Pesée illisible', 'Tape ton poids en kilos, par exemple 78,4.', null, 'info'); }
+    else if (p) p.kg = S(v, 6); else l.push({ id: uid(), d: T, kg: S(v, 6), cm: '' });
+    refresh();
+  }
+  /* Les blocs affichés : la journée à gauche et les cartes à droite sur grand écran ; à la suite sur téléphone, deux « demi » voisins de front */
+  function homeBlocs(c0, c) {
+    const wide = isWide(), shown = blocOrder().filter(k => !state.settings.blocs.off.includes(k)), parts = [];
+    ['jour', ...shown].forEach(k => {
+      const h = BLOC[k](k === 'semaine' ? c : c0, shown, wide), place = k === 'jour' ? 'large' : BLOCS[k][2]; if (!h) return;
+      let g = parts[parts.length - 1];
+      if (place === 'plein' || !g || g.full) parts.push(g = { full: place === 'plein', a: [], b: [] });
+      (wide && place !== 'large' && place !== 'plein' ? g.b : g.a).push({ h, demi: place === 'demi' });
+    });
+    const all = l => l.map(x => x.h).join(''), cards = (l, n) => (l.length < 2 ? all(l) : `<div class="${n === 3 ? 'columns-3' : 'columns-2'} gap-4 [&>*]:break-inside-avoid">${all(l)}</div>`);
+    if (!wide) return parts.map(g => g.a.map((x, i, l) => { const y = l[i + 1]; if (x.pris) return ''; if (!x.demi || !y || !y.demi) return x.h; y.pris = true; return `<div class="grid grid-cols-2 gap-3">${x.h}${y.h}</div>`; }).join('')).join('');
+    return parts.map(g => (!g.b.length ? all(g.a) : !g.a.length ? cards(g.b, 3) : `<div class="mb-2 grid items-start gap-6 ${g.b.length > 1 ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]' : 'grid-cols-2'}"><div class="min-w-0">${all(g.a)}</div><div class="min-w-0 pt-0.5">${cards(g.b, 2)}</div></div>`)).join('');
+  }
+  function weekCtx(off) {
+    const w = weekData(off), ti = todayIdx(), done = off ? [] : weekDone(w.start, w.end), nLate = w.late.items.length + w.late.steps.length;
     const sportLeft = off ? 0 : state.life.sport.days.filter((d, i) => i >= ti && d.a.trim() && !d.done).length;
-    const c = { off, w, done, nLate, T: fmt(today()), total: done.length + nLate + w.todo + sportLeft };
-    const board = mode === 'liste' && isWide();
-    const body = mode === 'focus' && !off ? weekFocus(c) : mode === 'agenda' ? weekAgenda(c) : board ? weekBoard(c) : weekList(c);
-    return `${backupBanner()}${qBanner()}<div class="${board ? '' : 'mx-auto max-w-2xl'}">
-      <div class="choix" role="group" aria-label="Présentation de l’accueil">${Object.entries(HOMES).map(([k, [l]]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-action="home" data-value="${k}" aria-pressed="${mode === k}">${k === 'liste' && isWide() ? 'Colonnes' : l}</button>`).join('')}</div>
-      ${body}${weekTiles()}</div>`;
+    return { off, w, done, nLate, T: fmt(today()), total: done.length + nLate + w.todo + sportLeft };
+  }
+  function weekView() {
+    const off = ui.weekOff ? 1 : 0, mode = state.settings.home, c = weekCtx(off), c0 = off ? weekCtx(0) : c;
+    const h = new Date().getHours(), d = c0.w.days.find(x => x.date === c0.T), s = state.life.sport.days[todayIdx()], n = d.items.length + d.steps.length + (s.a.trim() && !s.done ? 1 : 0);
+    const what = [c0.nLate && `<b class="text-red-600 dark:text-red-400">${c0.nLate} chose${pl(c0.nLate)} en retard</b>`, n && `<b>${n} à faire aujourd’hui</b>`].filter(Boolean).join(' et ');
+    const head = `<div class="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3"><p class="min-w-0 flex-1 basis-60 text-[15px] leading-snug">${h >= 18 || h < 5 ? 'Bonsoir' : 'Bonjour'} ! ${what || 'Rien d’urgent, tout est sous contrôle'}.</p>
+      <div class="flex w-full items-center gap-2 sm:w-auto"><div class="choix !mb-0 min-w-0 flex-1 sm:w-80" role="group" aria-label="Présentation de l’accueil">${Object.entries(HOMES).map(([k, [l]]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-action="home" data-value="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>${mode === 'liste' ? `<button type="button" class="icon-btn shrink-0 ${ui.homeEdit ? 'text-indigo-600 dark:text-indigo-300' : ''}" data-action="bloc" data-value="edit" aria-expanded="${!!ui.homeEdit}" title="Personnaliser l’accueil" aria-label="Personnaliser l’accueil">${ic('sliders-horizontal', 'h-[18px] w-[18px]')}</button>` : ''}</div></div>`;
+    const body = mode === 'liste' ? (ui.homeEdit ? blocEditor() : '') + homeBlocs(c0, c) : `<div class="mx-auto max-w-2xl">${mode === 'focus' ? weekFocus(c0) : weekAgenda(c)}</div>`;
+    return homeBanner() + head + body;
   }
 
   /* ---------- Événements ---------- */
@@ -1490,6 +1579,7 @@ const LIFE = (() => {
     const st = e.target.dataset && e.target.dataset.etape;
     if (st) { const [date, i] = st.split(':'); markStep(date, +i, e.target.checked); return; }
     if (e.target.dataset && e.target.dataset.supp) { takeSupp(e.target.dataset.supp, e.target.checked); return; }
+    if (e.target.dataset && e.target.dataset.pesee !== undefined) { weigh(e.target.value); return; }
     const nw = e.target.closest && e.target.closest('[data-life-new]');
     if (nw) { addNew(nw, false); return; }
     const el = e.target.closest && e.target.closest('[data-life]');
@@ -1592,5 +1682,5 @@ const LIFE = (() => {
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
   readSteps();
-  return { view: k => VIEWS_[k](), weekPlan: formeSeances, sessionHTML, sportStats, normalizeLife, demoProjects, roll, badge, overviewCard, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
+  return { view: k => VIEWS_[k](), weekPlan: formeSeances, sessionHTML, sportStats, normalizeLife, demoProjects, roll, badge, onBloc, blocOrder, nextDates, weigh, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
 })();

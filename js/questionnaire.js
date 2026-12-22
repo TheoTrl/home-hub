@@ -630,7 +630,7 @@ const Q = (() => {
     state.settings.qDone = true;
     syncOdo();
     rollAuto(); save(); persist();
-    nav('overview');
+    nav('semaine');
     toast('Hub mis à jour', `${items.length} échéance${pl(items.length)} issues du questionnaire.`, () => { state.items = before; state.odo = odoBefore; save(); renderAll(); });
   }
 

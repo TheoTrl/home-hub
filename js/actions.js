@@ -73,7 +73,7 @@ function download(name, content, type) {
 function exportJSON() {
   download(`life-home-hub-${fmt(today())}.json`, JSON.stringify(exportData(), null, 2), 'application/json');
   state.settings.lastExport = Date.now(); state.settings.exportSnooze = 0; save();
-  if (ui.view === 'overview' || ui.view === 'semaine' || ui.view === 'bilan' || ui.view === 'settings') renderView();
+  if (ui.view === 'semaine' || ui.view === 'bilan' || ui.view === 'settings') renderView();
   toast('Sauvegarde exportée', 'Garde ce fichier .json en lieu sûr.');
 }
 function exportICS() {
@@ -295,6 +295,7 @@ document.addEventListener('click', e => {
     case 'week': ui.weekOff = +v ? 1 : 0; ui.weekDay = ''; renderView(); break;
     case 'bilan': ui.bilanOff = +v === -1 ? -1 : 0; nav('bilan'); break;
     case 'bilan-vu': BILAN.seen(v); renderView(); break;
+    case 'bloc': LIFE.onBloc(v); break;
     case 'week-day': ui.weekDay = ui.weekDay === v ? '' : v; renderView(); break;
     case 'week-skip': ui.weekSkip = [...(ui.weekSkip || []).filter(x => x !== v), v]; renderView(); break;
     case 'goto': e.preventDefault(); nav(el.dataset.view, { status: el.dataset.status }); break;
@@ -395,7 +396,7 @@ fEl('search').addEventListener('input', e => {
   updateSearchUI();
   clearTimeout(qTimer);
   qTimer = setTimeout(() => {
-    if (ui.q.trim() && (ui.view === 'overview' || ui.view === 'semaine' || ui.view === 'bilan' || ui.view === 'settings' || ui.view === 'questionnaire' || VIEWS[ui.view].life)) nav('all');
+    if (ui.q.trim() && (ui.view === 'semaine' || ui.view === 'bilan' || ui.view === 'settings' || ui.view === 'questionnaire' || VIEWS[ui.view].life)) nav('all');
     else renderView();
   }, 140);
 });

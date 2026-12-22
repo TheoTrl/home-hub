@@ -3,7 +3,7 @@
 
 /* ============================================================
    Bilan de la semaine : ce qui a été fait (échéances, sport, poids, compléments, courses, sorties)
-   et ce qui arrive la semaine suivante. Rappelé dans « Ma semaine » le dimanche et le lundi.
+   et ce qui arrive la semaine suivante. Rappelé sur l'accueil le dimanche et le lundi.
    ============================================================ */
 const BILAN = (() => {
   const ic = (n, cls = 'h-4 w-4') => `<i data-lucide="${n}" class="${cls}"></i>`;
@@ -70,13 +70,13 @@ const BILAN = (() => {
     const nextBox = off === 0 ? (coming.length ? lineGroup('La semaine prochaine', coming.length, coming) : `<section class="mb-5"><h2 class="titre-g">La semaine prochaine</h2>${smallEmpty('calendar-check', 'Rien de prévu pour l’instant', 'Profite, ou avance un projet.')}</section>`) : '';
     return `${tabs}${head}${tiles}<div class="grid items-start gap-x-6 lg:grid-cols-2"><div class="min-w-0">${doneList}${sport}${late}</div><div class="min-w-0">${suppList}${vie}${nextBox}</div></div>`;
   }
-  /* Rappel en tête de « Ma semaine » : le dimanche (semaine en cours) et le lundi (semaine passée), jusqu'à ce qu'on le ferme */
+  /* Rappel en tête de l'accueil : le dimanche (semaine en cours) et le lundi (semaine passée), jusqu'à ce qu'on le ferme */
   function teaser() {
-    const di = dayIdx(today()); if (ui.weekOff || (di !== 6 && di !== 0)) return '';
+    const di = dayIdx(today()); if (di !== 6 && di !== 0) return '';
     const off = di === 6 ? 0 : -1, w = weekOf(off); let seen = '';
     try { seen = localStorage.getItem(SEEN) || ''; } catch (e) {}
     if (seen === w.from) return '';
-    return `<section class="card mb-4 flex items-center gap-3 p-4">${ic('sparkles', 'h-5 w-5 shrink-0 text-violet-500')}<button type="button" class="min-w-0 flex-1 text-left" data-action="bilan" data-value="${off}"><p class="font-bold">Ton bilan de la semaine est prêt</p><p class="truncate text-sm muted">${esc(sentence(data(off)))}</p></button>
+    return `<section class="card mb-5 flex items-center gap-3 p-4">${ic('sparkles', 'h-5 w-5 shrink-0 text-violet-500')}<button type="button" class="min-w-0 flex-1 text-left" data-action="bilan" data-value="${off}"><p class="font-bold">Ton bilan de la semaine est prêt</p><p class="truncate text-sm muted">${esc(sentence(data(off)))}</p></button>
       <button type="button" class="icon-btn h-9 w-9 shrink-0" data-action="bilan-vu" data-value="${w.from}" aria-label="Fermer le rappel">${ic('x')}</button></section>`;
   }
   const seen = from => { try { localStorage.setItem(SEEN, String(from).slice(0, 10)); } catch (e) {} };

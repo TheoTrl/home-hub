@@ -268,7 +268,7 @@ const SPORT = (() => {
   const planLines = p => `<ul class="mt-3 space-y-1.5">${p.items.filter(it => it.x.trim()).map(it => { const a = advise(it); return `<li class="flex items-baseline gap-2 text-sm"><span class="min-w-0 flex-1 truncate font-medium">${esc(it.x)}</span><span class="shrink-0 tabular-nums muted">${esc(target(it))}${kindOf(it.x, it.k) === 'charge' && a.kg ? ` · ${nf1.format(a.kg)} kg` : ''}</span>${a.up ? ic('trending-up', 'h-3.5 w-3.5 shrink-0 self-center text-emerald-500') : a.down ? ic('trending-down', 'h-3.5 w-3.5 shrink-0 self-center text-amber-500') : ''}</li>`; }).join('')}</ul>`;
   function weekDots() {
     const T = fmt(today()), ti = dayIdx(T), st = sp().days, n = st.filter(d => d.a.trim()).length, done = st.filter(d => d.a.trim() && d.done).length;
-    return `<div class="mt-4 grid grid-cols-7 gap-1">${st.map((d, i) => `<div class="text-center" title="${esc(d.a.trim() || 'Repos')}"><span class="text-xs font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[i].slice(0, 3)}.</span><span class="mx-auto mt-1 grid h-9 w-9 place-items-center rounded-full ${d.done && d.a.trim() ? 'bg-emerald-500 text-white' : d.a.trim() ? 'border-2 border-emerald-500/50' : 'bg-slate-900/[0.04] dark:bg-white/[0.05]'}">${d.done && d.a.trim() ? ic('check', 'h-4 w-4') : ''}</span></div>`).join('')}</div>
+    return `<div class="mt-4 grid grid-cols-7 gap-1">${st.map((d, i) => `<div class="text-center" title="${esc(d.a.trim() || 'Repos')}"><span class="text-xs font-semibold ${i === ti ? 'text-indigo-700 dark:text-indigo-300' : 'muted'}">${DAYS[i].slice(0, 3)}.</span><span class="mx-auto mt-1 grid aspect-square w-full max-w-[2.25rem] place-items-center rounded-full ${d.done && d.a.trim() ? 'bg-emerald-500 text-white' : d.a.trim() ? 'border-2 border-emerald-500/50' : 'bg-slate-900/[0.04] dark:bg-white/[0.05]'}">${d.done && d.a.trim() ? ic('check', 'h-4 w-4') : ''}</span></div>`).join('')}</div>
       <p class="mt-3 text-sm font-semibold">${n ? `${done} séance${pl(done)} sur ${n} cette semaine` : 'Aucune séance prévue cette semaine'}</p>`;
   }
   function seanceHTML() {
@@ -394,7 +394,7 @@ const SPORT = (() => {
       case 'start':
         if (l && !(await askConfirm({ title: 'Une séance est déjà en cours', text: `« ${l.t} » n’est pas terminée. La remplacer par une nouvelle ?`, ok: 'Remplacer', danger: true }))) return;
         try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} // le son doit être autorisé par un appui
-        start(ds.p); ui.sport = 'seance'; awake(true); break;
+        start(ds.p); ui.sport = 'seance'; awake(true); if (ui.view !== 'sport') { nav('sport'); return; } break; // lancée depuis l'accueil
       case 'ok': try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
         tick(+ds.i, +ds.j); if (live && live.rest && !restTimer) restTimer = setInterval(restTick, 250); break;
       case 'add-set': if (l && l.list[+ds.i]) { const e = l.list[+ds.i], s = e.sets[e.sets.length - 1]; e.sets.push({ ...s, ok: false }); saveLive(); } break;
@@ -431,6 +431,6 @@ const SPORT = (() => {
   document.addEventListener('change', e => { const el = e.target.closest && e.target.closest('[data-sport-in]'); if (el && input(el.dataset.sportIn, el.value)) { clearTimeout(saveTimer); save(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.id === 'sport-add') { e.preventDefault(); on('add-exo', {}); } });
 
-  return { view, exo, range, advise, records, parseLine, fromCoach, applyTpl, addPlan, planFor, planMin, start, addExo, setVal, tick, commit, stop, current, setsText, editing, TPL, GROUPS,
+  return { view, exo, range, advise, records, parseLine, fromCoach, applyTpl, addPlan, planFor, planMin, start, addExo, setVal, tick, commit, stop, current, weekDots, setsText, editing, TPL, GROUPS,
     resetLive: () => { live = undefined; } };
 })();

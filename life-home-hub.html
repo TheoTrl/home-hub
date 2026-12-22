@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
 <!-- Date de mise en ligne, écrite par outils/publier.sh (vide ici : pas de vérification en double-clic ni en aperçu) -->
-<meta name="hub-version" content="2026-12-22T22:48:37Z" />
+<meta name="hub-version" content="2026-12-22T23:01:48Z" />
 <style>
   /* Couleurs du hub : le thème clair, puis les trois thèmes sombres (Nuit, Noir profond, Forêt). a2 à a7 : la couleur d'accent, « on » : le texte posé dessus */
   :root { --fond: 244 245 251; --carte: 255 255 255; --pop: 255 255 255; --pop2: 255 255 255; --cote: 255 255 255; --on: 255 255 255; --a2: 199 210 254; --a3: 165 180 252; --a4: 129 140 248; --a5: 99 102 241; --a6: 79 70 229; --a7: 67 56 202; }
@@ -33,7 +33,7 @@
   // Thème appliqué avant le rendu pour éviter un flash
   (function () { try { var s = JSON.parse(localStorage.getItem('lifehomehub.v1') || '{}'); if (s.settings && s.settings.theme === 'light') document.documentElement.classList.remove('dark'); if (s.settings && /^(noir|foret)$/.test(s.settings.look)) document.documentElement.dataset.look = s.settings.look; } catch (e) {} })();
 </script>
-<script src="vendor/icones.js?v=0249bdc6"></script>
+<script src="vendor/icones.js?v=2e5901bb"></script>
 <style>
   html.dark { color-scheme: dark; }
   select.input option, select.bare option { background: #fff; color: #0f172a; }
@@ -184,7 +184,7 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 <!-- Style précalculé (outils/precalcul.mjs) : après les styles maison, comme le faisait Tailwind dans le navigateur -->
-<link rel="stylesheet" href="hub.css?v=30b1f41d" />
+<link rel="stylesheet" href="hub.css?v=778d63bf" />
 </head>
 <body class="preload overflow-hidden font-sans">
 <noscript><p style="padding:2rem">Cette application nécessite JavaScript.</p></noscript>
@@ -226,18 +226,18 @@
 <div id="toasts" class="fixed left-1/2 z-[80] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2 sm:left-auto sm:right-6 sm:translate-x-0" aria-live="polite"></div>
 <input type="file" id="import-file" accept="application/json,.json" class="hidden" />
 
-<script src="js/base.js?v=f2beb5ad"></script>
-<script src="js/stockage.js?v=3c7038ec"></script>
-<script src="js/composants.js?v=71fb96bb"></script>
-<script src="js/vues.js?v=f5e1a2bd"></script>
-<script src="js/habillage.js?v=a646019e"></script>
+<script src="js/base.js?v=ba47f623"></script>
+<script src="js/stockage.js?v=0294cba8"></script>
+<script src="js/composants.js?v=344a42a2"></script>
+<script src="js/vues.js?v=905acd9b"></script>
+<script src="js/habillage.js?v=f57cd901"></script>
 <script src="js/formulaire.js?v=306e0716"></script>
-<script src="js/actions.js?v=6f49926f"></script>
-<script src="js/questionnaire.js?v=2be14cda"></script>
-<script src="js/vie.js?v=eb0760f4"></script>
-<script src="js/sport.js?v=18738422"></script>
-<script src="js/bilan.js?v=f07d4798"></script>
+<script src="js/actions.js?v=aab92254"></script>
+<script src="js/questionnaire.js?v=7b1aff80"></script>
+<script src="js/vie.js?v=d4489d69"></script>
+<script src="js/sport.js?v=a88b468f"></script>
+<script src="js/bilan.js?v=84a2c067"></script>
 <script src="js/urgence.js?v=6181917b"></script>
-<script src="js/demarrage.js?v=3bff8292"></script>
+<script src="js/demarrage.js?v=627bdaa4"></script>
 </body>
 </html>

@@ -4,98 +4,30 @@
 /* ============================================================
    Vues
    ============================================================ */
-function viewOverview() {
-  if (!state.items.length) return `<section class="card grid place-items-center px-6 py-16 text-center">
-    <span class="grid h-14 w-14 place-items-center rounded-2xl bg-indigo-600 text-on shadow-lg shadow-indigo-600/30"><i data-lucide="house" class="h-7 w-7"></i></span>
-    <h2 class="mt-5 text-xl font-extrabold">Ton hub est vide</h2>
+/* Hub vide : premier pas proposé en tête de l'accueil */
+const hasHub = () => !SYNC.on() && location.protocol === 'https:';
+const emptyHub = () => `<section class="card mb-6 grid place-items-center px-6 py-10 text-center">
+    <span class="grid h-14 w-14 place-items-center rounded-2xl bg-indigo-600 text-on"><i data-lucide="house" class="h-7 w-7"></i></span>
+    <h2 class="mt-4 text-xl font-extrabold">Ton hub est vide</h2>
     <p class="mt-1 max-w-md text-sm muted">Ajoute ta première échéance (contrôle technique, assurance, ramonage…) ou laisse le questionnaire les créer pour toi.</p>
-    <div class="mt-6 flex flex-wrap justify-center gap-2"><button type="button" class="btn btn-primary" data-action="nav" data-view="questionnaire"><i data-lucide="clipboard-list" class="h-4 w-4"></i>Remplir le questionnaire</button><button type="button" class="btn btn-soft" data-action="add"><i data-lucide="plus" class="h-4 w-4"></i>Ajouter un élément</button></div>
+    <div class="mt-5 flex flex-wrap justify-center gap-2"><button type="button" class="btn btn-primary" data-action="nav" data-view="questionnaire"><i data-lucide="clipboard-list" class="h-4 w-4"></i>Remplir le questionnaire</button><button type="button" class="btn btn-soft" data-action="add"><i data-lucide="plus" class="h-4 w-4"></i>Ajouter un élément</button>${hasHub() ? '<button type="button" class="btn btn-soft" data-action="nav" data-view="settings">J’ai déjà un hub</button>' : ''}</div>
   </section>`;
 
-  const T = today();
-  const live = liveItems();
-  const late = live.filter(i => statusOf(i) === 'late');
-  const week = live.filter(isUrgent).sort(byDate);
-  const reminders = live.filter(isReminder);
-  const monthLeft = reminders.filter(i => { const d = parse(i.nextDate); return d >= T && d.getMonth() === T.getMonth() && d.getFullYear() === T.getFullYear(); });
-  const soon = live.filter(i => statusOf(i) === 'soon').sort(byDate);
-  const okPct = live.length ? Math.round((100 * live.filter(i => statusOf(i) !== 'late').length) / live.length) : 100;
-  const h = new Date().getHours();
-  const hello = h >= 18 || h < 5 ? 'Bonsoir' : 'Bonjour';
-  const nextWeek = week.length - late.length;
-  let sentence;
-  if (late.length) sentence = `<strong class="text-red-600 dark:text-red-400">${late.length} action${pl(late.length)} en retard</strong>${nextWeek ? ` et <strong class="text-orange-700 dark:text-orange-400">${nextWeek} à faire</strong> d’ici ${state.settings.urgentDays} jours` : ''}. On s’y met ?`;
-  else if (week.length) sentence = `<strong class="text-orange-700 dark:text-orange-400">${week.length} action${pl(week.length)}</strong> à faire cette semaine, rien en retard.`;
-  else sentence = 'Rien d’urgent cette semaine : tout est sous contrôle.';
-
-  const deals = live.filter(i => isContract(i.cat)), renew = deals.filter(i => periodDays(i.freq) >= 90).sort(byDate)[0];
-
-  return `${backupBanner()}${qBanner()}
-  <section class="card relative mb-4 overflow-hidden p-4 sm:mb-6 sm:p-7">
-    <div class="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-gradient-to-br from-indigo-500/30 via-violet-500/20 to-transparent blur-2xl"></div>
-    <div class="relative flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-      <div class="max-w-2xl">
-        <p class="text-sm font-medium muted">${cap(dfLong.format(T))}</p>
-        <h2 class="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">${hello} 👋</h2>
-        <p class="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">${sentence}</p>
-      </div>
-      <div class="w-full md:w-72">
-        <div class="flex items-baseline justify-between text-xs font-semibold"><span class="muted">Éléments à jour</span><span class="text-base font-extrabold tabular-nums">${okPct} %</span></div>
-        <div class="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-900/5 dark:bg-white/10"><div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" style="width:${okPct}%"></div></div>
-        <p class="mt-2 text-xs muted">${live.length} élément${pl(live.length)} suivi${pl(live.length)}</p>
-      </div>
-    </div>
-  </section>
-
-  <div class="mb-5 grid grid-cols-2 gap-3 sm:mb-6 sm:gap-4 xl:grid-cols-4">
-    ${kpi({ icon: 'triangle-alert', label: 'Actions en retard', value: late.length, sub: late.length ? 'À traiter en priorité' : 'Aucun retard, bravo !', tone: late.length ? 'red' : 'emerald', attrs: 'data-action="goto" data-view="all" data-status="urgent"' })}
-    ${kpi({ icon: 'calendar-check', label: `Encore en ${dfMonthOnly.format(T)}`, value: monthLeft.length, sub: monthLeft.length ? `échéance${pl(monthLeft.length)} d’ici la fin du mois` : 'Plus rien ce mois-ci', tone: 'amber', attrs: 'data-action="nav" data-view="timeline"' })}
-    ${kpi({ icon: 'hourglass', label: 'Bientôt', value: soon.length, sub: `dans les ${state.settings.soonDays} prochains jours`, tone: 'indigo', attrs: 'data-action="goto" data-view="all" data-status="soon"' })}
-    ${kpi({ icon: 'shield-check', label: 'Contrats suivis', value: deals.length, sub: renew ? `Prochaine reconduction : ${fmtDate(renew.nextDate)}` : 'Aucune reconduction prévue', tone: 'violet', attrs: 'data-action="nav" data-view="contrats"' })}
-  </div>
-
-  ${LIFE.overviewCard()}
-
-  <div class="mb-6 grid gap-4 xl:grid-cols-3">
-    <section class="card p-5 xl:col-span-2">
-      ${panelHead('flame', 'orange', 'À faire cette semaine', `En retard ou dans moins de ${state.settings.urgentDays} jours`, week.length ? linkBtn('data-action="goto" data-view="all" data-status="urgent"', 'Tout voir') : '')}
-      ${week.length ? `<ul class="-mx-2 space-y-0.5">${week.slice(0, 8).map(i => rowItem(i)).join('')}</ul>${week.length > 8 ? `<p class="mt-2 text-center text-xs muted">+ ${week.length - 8} autre${pl(week.length - 8)}</p>` : ''}` : smallEmpty('party-popper', 'Rien à faire cette semaine', 'Profites-en, tout est à jour.')}
-    </section>
-    <section class="card p-5">
-      ${panelHead('hourglass', 'amber', 'Bientôt', `Dans les ${state.settings.soonDays} prochains jours`, soon.length ? linkBtn('data-action="goto" data-view="all" data-status="soon"', 'Tout voir') : '')}
-      ${soon.length ? `<ul class="-mx-2 space-y-0.5">${soon.slice(0, 6).map(i => rowItem(i, { cost: false })).join('')}</ul>${soon.length > 6 ? `<p class="mt-2 text-center text-xs muted">+ ${soon.length - 6} autre${pl(soon.length - 6)}</p>` : ''}` : smallEmpty('calendar-check', 'Rien de prévu ce mois-ci', 'Les prochaines échéances sont plus loin.')}
-    </section>
-  </div>`;
-}
-
-/* Rappel d'export : les données n'existent que dans ce navigateur */
-function backupBanner() {
-  const af = AUTOFILE.status();
-  if (af === 'paused' || af === 'error') return `<section class="card mb-6 flex flex-col gap-4 border-amber-500/30 bg-amber-500/[0.06] p-5 sm:flex-row sm:items-center">
-    <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${TONES.amber}"><i data-lucide="hard-drive" class="h-5 w-5"></i></span>
-    <div class="min-w-0 flex-1"><h2 class="font-bold">Sauvegarde automatique en pause</h2><p class="text-sm muted">Le hub n’a pas pu écrire dans ta sauvegarde${AUTOFILE.info().name ? ` « ${esc(AUTOFILE.info().name)} »` : ''}. Un clic suffit pour lui redonner l’accès.</p></div>
-    <div class="flex shrink-0 gap-2"><button type="button" class="btn btn-primary" data-action="autofile-resume"><i data-lucide="play" class="h-4 w-4"></i>Reprendre</button></div></section>`;
-  if (af === 'on' || SYNC.on()) return '';
-  if (SYNC.on()) return SYNC.banner(); // tout est déjà gardé dans le dépôt, avec ses versions précédentes
-  const s = state.settings, now = Date.now(), ref = s.lastExport || s.since;
-  const age = ref ? Math.floor((now - ref) / DAY) : 0;
-  if (age < EXPORT_EVERY || now - (s.exportSnooze || 0) < EXPORT_SNOOZE * DAY) return '';
-  const title = s.lastExport ? `Ta dernière sauvegarde exportée a ${humanDur(age)}` : 'Tu n’as encore exporté aucune sauvegarde';
-  return `<section class="card mb-6 flex flex-col gap-4 border-amber-500/30 bg-amber-500/[0.06] p-5 sm:flex-row sm:items-center">
-    <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${TONES.amber}"><i data-lucide="hard-drive-download" class="h-5 w-5"></i></span>
-    <div class="min-w-0 flex-1"><h2 class="font-bold">${title}</h2><p class="text-sm muted">Tes données ne vivent que dans ce navigateur. Exporte un fichier et range-le ailleurs (clé USB, cloud) pour ne rien perdre.</p></div>
-    <div class="flex shrink-0 gap-2"><button type="button" class="btn btn-soft" data-action="export-later">Plus tard</button><button type="button" class="btn btn-primary" data-action="export"><i data-lucide="download" class="h-4 w-4"></i>Exporter</button></div></section>`;
-}
-function qBanner() {
-  const toCheck = state.items.filter(i => i.verify && !i.archived).length;
-  const fresh = !state.settings.qDone && !state.settings.qLater && !(SYNC.on() && state.items.length);
-  let html = '';
-  if (fresh) html += `<section class="card mb-6 flex flex-col gap-4 border-indigo-500/30 bg-gradient-to-r from-indigo-500/10 to-violet-500/10 p-5 sm:flex-row sm:items-center">
-    <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${TONES.indigo}"><i data-lucide="clipboard-list" class="h-5 w-5"></i></span>
-    <div class="min-w-0 flex-1"><h2 class="font-bold">Pré-remplis ton hub avec tes vraies échéances</h2><p class="text-sm muted">Réponds au questionnaire (5 minutes en mode express) : entretiens, contrats, papiers et santé sont créés tout seuls.</p></div>
-    <div class="flex shrink-0 gap-2">${!SYNC.on() && location.protocol === 'https:' ? '<button type="button" class="btn btn-soft" data-action="nav" data-view="settings">J’ai déjà un hub</button>' : '<button type="button" class="btn btn-soft" data-action="q-later">Plus tard</button>'}<button type="button" class="btn btn-primary" data-action="nav" data-view="questionnaire">Commencer<i data-lucide="arrow-right" class="h-4 w-4"></i></button></div></section>`;
-  if (toCheck) html += `<section class="card mb-6 flex flex-wrap items-center gap-3 p-4"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl ${TONES.sky}"><i data-lucide="calendar-search" class="h-[18px] w-[18px]"></i></span><p class="min-w-0 flex-1 text-sm"><strong>${toCheck} date${pl(toCheck)} estimée${pl(toCheck)}</strong> par le questionnaire, à confirmer. Ouvre l’élément et enregistre-le (ou marque-le fait) pour retirer la mention.</p><button type="button" class="btn btn-soft px-3 py-1.5 text-xs" data-action="goto" data-view="all" data-status="verify">Voir la liste<i data-lucide="arrow-right" class="h-3.5 w-3.5"></i></button></section>`;
-  return html;
+/* Bandeau de l'accueil : un seul à la fois, sur une ligne. D'abord ce qui met les données en danger, puis le bilan, puis les conseils */
+function homeBanner() {
+  const btn = (attrs, t, cls = 'btn-soft') => `<button type="button" class="btn ${cls} px-3" ${attrs}>${t}</button>`, close = a => `<button type="button" class="icon-btn h-9 w-9 shrink-0" data-action="${a}" title="Plus tard" aria-label="Plus tard"><i data-lucide="x" class="h-4 w-4"></i></button>`;
+  const af = AUTOFILE.status(), sync = SYNC.on() ? SYNC.banner() : '';
+  if (sync) return sync;
+  if (af === 'paused' || af === 'error') return bannerLine('amber', 'hard-drive', 'Sauvegarde automatique en pause', `Le hub n’a pas pu écrire dans ta sauvegarde${AUTOFILE.info().name ? ` « ${esc(AUTOFILE.info().name)} »` : ''}.`, btn('data-action="autofile-resume"', 'Reprendre', 'btn-primary'));
+  if (!state.items.length) return emptyHub();
+  const bilan = BILAN.teaser(); if (bilan) return bilan;
+  const s = state.settings, now = Date.now(), ref = s.lastExport || s.since, age = ref ? Math.floor((now - ref) / DAY) : 0;
+  if (af !== 'on' && !SYNC.on() && age >= EXPORT_EVERY && now - (s.exportSnooze || 0) >= EXPORT_SNOOZE * DAY)
+    return bannerLine('amber', 'hard-drive-download', s.lastExport ? `Ta dernière sauvegarde exportée a ${humanDur(age)}` : 'Aucune sauvegarde exportée pour l’instant', 'Tes données ne vivent que dans ce navigateur : garde un fichier ailleurs.', btn('data-action="export"', 'Exporter', 'btn-primary') + close('export-later'));
+  if (!s.qDone && !s.qLater && !SYNC.on())
+    return bannerLine('indigo', 'clipboard-list', 'Pré-remplis ton hub avec tes vraies échéances', 'Le questionnaire prend 5 minutes en mode express.', (hasHub() ? btn('data-action="nav" data-view="settings"', 'J’ai déjà un hub') : '') + btn('data-action="nav" data-view="questionnaire"', 'Commencer', 'btn-primary') + close('q-later'));
+  const n = state.items.filter(i => i.verify && !i.archived).length;
+  return n ? bannerLine('sky', 'calendar-search', `${n} date${pl(n)} estimée${pl(n)} à confirmer`, 'Ouvre l’échéance et enregistre-la pour retirer la mention.', btn('data-action="goto" data-view="all" data-status="verify"', 'Voir')) : '';
 }
 /* Échéances regroupées : en retard, aujourd'hui, dans la semaine… */
 const PERIODS = ['En retard', 'Aujourd’hui', 'Dans les 7 jours', 'Dans le mois', 'Dans les 3 mois', 'Plus tard', 'Fait, archivé ou expiré'];
@@ -287,7 +219,7 @@ function viewSettings() {
   return `<div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
     <section class="card p-4 sm:p-6 lg:col-span-2">${panelHead('refresh-cw', 'indigo', 'Synchronisation', 'Le même hub sur le téléphone et le PC')}${SYNC.block()}</section>
     <section class="card p-4 sm:p-6">${panelHead('palette', 'violet', 'Couleurs', 'Propres à cet appareil')}<div class="grid gap-3 sm:grid-cols-2">${themeBtns}</div></section>
-    <section class="card p-4 sm:p-6">${panelHead('layout-template', 'indigo', 'Page « Ma semaine »', 'Propre à cet appareil')}<div class="grid gap-3">${homeBtns}</div></section>
+    <section class="card p-4 sm:p-6">${panelHead('layout-template', 'indigo', 'Accueil', 'Propre à cet appareil')}<div class="grid gap-3">${homeBtns}</div></section>
     <section class="card p-6 lg:col-span-2">${panelHead('bell-ring', 'amber', 'Seuils d’alerte', 'Quand une échéance change de couleur')}<div class="grid grid-cols-2 gap-3">${thr('urgentDays', 'bg-orange-500', 'Urgent')}${thr('soonDays', 'bg-amber-400', 'Bientôt')}</div><p class="mt-3 text-xs muted">Date dépassée : rouge. Au-delà du seuil « Bientôt » : vert (à jour). Les assurances et abonnements à jour s’affichent en violet.</p></section>
     <section class="card p-6 lg:col-span-2">${panelHead('database', 'indigo', 'Données & sauvegarde', `${n} élément${pl(n)} · ${(size / 1024).toFixed(1).replace('.', ',')} Ko · dernier enregistrement : ${saved}`)}
       <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
