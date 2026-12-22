@@ -228,7 +228,7 @@ const LIFE = (() => {
     return state.life.people.map(p => ({ p, ...(nextBirthday(p.birth) || {}) })).filter(x => x.date && x.days <= days && x.p.name.trim())
       .sort((a, b) => a.days - b.days).map(x => (inMemory(x.p) ? { ...x, memory: true, age: null, gifts: [] } : { ...x, gifts: giftsFor(x.p.name) }));
   }
-  /* Vie perso entre deux dates, pour le calendrier annuel */
+  /* Vie perso entre deux dates, pour l'année du calendrier et les prochaines dates */
   function between(from, to) {
     const l = state.life, out = [], inside = d => !!d && d >= from && d <= to;
     birthdays(366).forEach(x => inside(x.date) && out.push({ d: x.date, icon: x.memory ? 'heart' : 'cake', tone: x.memory ? 'violet' : 'orange', t: esc(bdayTitle(x)), sub: x.age ? `${x.age} ans` : '', view: 'loisirs' }));
@@ -1258,20 +1258,27 @@ const LIFE = (() => {
   /* ---------- Accueil « Aujourd'hui » : la semaine ---------- */
   /* Ce qui tombe dans la semaine, du lundi au dimanche (off = 0 : en cours, 1 : la suivante).
      Tout ce qui est dépassé va dans « late », quelle que soit la semaine : les jours ne gardent que l'à-venir. */
+  const emptyDay = date => ({ date, items: [], steps: [], bdays: [], outings: [], salons: [], cancels: [] });
+  /* Étapes, résiliations, anniversaires, sorties et salons rangés dans leurs jours ; spread : un salon de plusieurs jours est écrit sur chacun */
+  function fillDays(days, from, end, spread = false) {
+    const l = state.life, inside = d => !!d && d >= from && d <= end, day = d => days.find(x => x.date === d);
+    upcomingSteps(daysUntil(end)).filter(x => inside(x.i.d)).forEach(x => day(x.i.d).steps.push(x));
+    cancelWatch().filter(x => inside(x.ci.by)).forEach(x => day(x.ci.by).cancels.push(x));
+    birthdays(daysUntil(end)).filter(x => inside(x.date)).forEach(x => day(x.date).bdays.push(x));
+    l.outings.filter(o => !o.done && inside(o.d)).sort(byD).forEach(o => day(o.d).outings.push(o));
+    l.salons.filter(s => activeSalon(s) && s.date && s.date <= end && (s.end || s.date) >= from).forEach(s => (spread ? days.filter(d => d.date >= s.date && d.date <= (s.end || s.date)) : [day(s.date < from ? from : s.date)]).forEach(d => d.salons.push(s)));
+    return days;
+  }
   function weekData(off = 0) {
-    const l = state.life, T = fmt(today()), start = fmt(addDays(monday(today()), 7 * off)), end = fmt(addDays(parse(start), 6));
+    const T = fmt(today()), start = fmt(addDays(monday(today()), 7 * off)), end = fmt(addDays(parse(start), 6));
     const from = start < T ? T : start, inWeek = d => !!d && d >= from && d <= end;
-    const days = Array.from({ length: 7 }, (_, i) => fmt(addDays(parse(start), i))).filter(d => d >= from).map(date => ({ date, items: [], steps: [], bdays: [], outings: [], salons: [], cancels: [] }));
+    const days = Array.from({ length: 7 }, (_, i) => fmt(addDays(parse(start), i))).filter(d => d >= from).map(emptyDay);
     const day = d => days.find(x => x.date === d);
     const live = liveItems().filter(isReminder), lateItems = live.filter(i => statusOf(i) === 'late').sort(byDate);
     live.filter(i => inWeek(i.nextDate) && !lateItems.includes(i)).sort(byDate).forEach(i => day(i.nextDate).items.push(i));
     days.forEach(d => d.items.sort((a, b) => (a.time || '99').localeCompare(b.time || '99')));
     const steps = upcomingSteps(daysUntil(end));
-    steps.filter(x => inWeek(x.i.d)).forEach(x => day(x.i.d).steps.push(x));
-    cancelWatch().filter(x => inWeek(x.ci.by)).forEach(x => day(x.ci.by).cancels.push(x));
-    birthdays(daysUntil(end)).filter(x => inWeek(x.date)).forEach(x => day(x.date).bdays.push(x));
-    l.outings.filter(o => !o.done && inWeek(o.d)).sort(byD).forEach(o => day(o.d).outings.push(o));
-    l.salons.filter(s => activeSalon(s) && s.date && s.date <= end && (s.end || s.date) >= from).forEach(s => day(s.date < from ? from : s.date).salons.push(s));
+    fillDays(days, from, end);
     return { off, start, end, days, late: { items: lateItems, steps: steps.filter(x => x.i.d < T) }, todo: sum(days.map(d => d.items.length + d.steps.length)) };
   }
   /* Case ronde d'une étape, d'une séance ou d'un article (« rien » : le clic ne doit pas ouvrir la ligne) */
@@ -1290,7 +1297,7 @@ const LIFE = (() => {
   const dayIdx = date => (parse(date).getDay() + 6) % 7;
   const cancelEv = x => ({ icon: 'calendar-x', tone: 'amber', t: `Dernier jour pour résilier : ${esc(x.it.title)}`, sub: `Sinon reconduit le ${fmtDate(x.ci.term)}`, attrs: `data-action="edit" data-id="${x.it.id}" tabindex="0"` });
   /* Tout ce qui tombe un jour donné, dans l'ordre d'affichage (les menus à part) */
-  function dayEvents(d, off) {
+  function dayEvents(d, off, sport = true) {
     const l = state.life, si = dayIdx(d.date);
     return [
       ...d.salons.map(s => ({ icon: 'store', tone: 'violet', t: esc(s.name || 'Salon'), sub: [s.place && esc(s.place), s.end && s.end !== s.date && `du ${dfDay.format(parse(s.date))} au ${dfDay.format(parse(s.end))}`].filter(Boolean).join(' · '), attrs: toView('minitaku', 'salon-' + s.id) })),
@@ -1300,9 +1307,27 @@ const LIFE = (() => {
       ...d.cancels.map(cancelEv),
       ...d.items.map(it => ({ it })),
       ...d.steps.map(stepEv),
-      ...(l.sport.days[si].a.trim() ? [sportEv(si, off)] : []),
+      ...(sport && l.sport.days[si].a.trim() ? [sportEv(si, off)] : []),
     ];
   }
+  /* Vie perso jour par jour entre deux dates, pour le calendrier du mois : ce qui a eu lieu avant aujourd'hui, ce qui vient ensuite
+     (les séances de la semaine type ne vont pas au-delà de 14 jours) */
+  function calendar(from, to) {
+    const l = state.life, T = fmt(today()), out = new Map(), put = (d, e) => { if (d >= from && d <= to) out.set(d, [...(out.get(d) || []), e]); }, past = d => !!d && d < T;
+    l.outings.filter(o => past(o.d)).forEach(o => put(o.d, { icon: 'calendar-heart', tone: 'sky', t: esc(o.t || 'Sortie'), sub: [o.who && `Avec ${o.who}`, o.place].filter(Boolean).map(esc).join(' · '), done: true, attrs: toView('loisirs', 'sortie-' + o.id) }));
+    const hist = new Set(l.sport.hist.map(h => h.d));
+    l.sport.hist.forEach(h => put(h.d, { icon: 'dumbbell', tone: 'emerald', t: esc(h.t || 'Séance'), sub: h.min ? `${h.min} min` : '', done: true, attrs: toView('sport') }));
+    l.sport.days.forEach((d, i) => { const x = fmt(addDays(monday(today()), i)); if (d.done && d.a.trim() && past(x) && !hist.has(x)) put(x, { ...sportEv(i, 0), right: null }); });
+    l.salons.filter(s => past(s.date) && s.status !== 'refuse').forEach(s => { for (let d = s.date, k = 0; past(d) && d <= (s.end || s.date) && k < 60; d = fmt(addDays(parse(d), 1)), k++) put(d, { icon: 'store', tone: 'violet', t: esc(s.name || 'Salon'), sub: esc(s.place || ''), done: true, attrs: toView('minitaku', 'salon-' + s.id) }); });
+    upcomingSteps(-1).forEach(x => put(x.i.d, { ...stepEv(x), late: true }));
+    const start = from > T ? from : T; if (start > to) return out;
+    const end = fmt(addDays(monday(today()), 6));
+    fillDays(Array.from({ length: daysBetween(parse(start), parse(to)) + 1 }, (_, i) => emptyDay(fmt(addDays(parse(start), i)))), start, to, true)
+      .forEach(d => dayEvents(d, d.date <= end ? 0 : 1, daysUntil(d.date) < 14 && !hist.has(d.date)).forEach(e => put(d.date, e)));
+    return out;
+  }
+  /* Nouvelle sortie à une date, ouverte sur son nom */
+  function newOuting(d) { const row = { ...NEW.outings('_'), d: D(d) }; state.life.outings.push(row); editing.add(row.id); refresh({ path: `outings.${row.id}.t`, scroll: true }); }
   const evLine = e => e.it ? lineItem(e.it, { sub: e.sub ?? `<span class="muted">${evSub(e)}</span>` })
     : `<li class="ligne ${e.right ? '' : 'pr-3'}" ${evAttrs(e)}><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES[e.tone]}">${ic(e.icon)}</span><div class="min-w-0 flex-1">${lineTitle(`<span class="${e.done ? 'fait' : ''}">${e.t}</span>`)}${e.sub ? `<div class="text-[13px] leading-snug muted">${e.sub}</div>` : ''}</div>${e.side || ''}${e.right ? e.right('') : ''}</li>`;
   const mealEv = date => { const [m, s] = mealsOf(date); return m || s ? { icon: 'utensils', tone: 'orange', t: [m, s].filter(Boolean).map(esc).join(', puis '), sub: m && s ? 'Menus de midi et du soir' : m ? 'Menu de midi' : 'Menu du soir', attrs: toForme('menus', dayIdx(date)) } : null; };
@@ -1687,5 +1712,5 @@ const LIFE = (() => {
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
   readSteps();
-  return { view: k => VIEWS_[k](), weekPlan: formeSeances, sessionHTML, sportStats, normalizeLife, demoProjects, roll, badge, refresh, supps, suppLine, onBloc, blocOrder, nextDates, weigh, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
+  return { view: k => VIEWS_[k](), weekPlan: formeSeances, sessionHTML, sportStats, normalizeLife, demoProjects, roll, badge, refresh, supps, suppLine, calendar, newOuting, evLine, evCol, onBloc, blocOrder, nextDates, weigh, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
 })();

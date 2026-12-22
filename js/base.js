@@ -104,7 +104,7 @@ const VIEWS = {
   bilan:     { label: 'Bilan',                    icon: 'sparkles',         sub: 'La semaine en un coup d’œil' },
   all:       { label: 'Toutes les échéances', tab: 'Toutes',     icon: 'list-checks',      sub: 'Recherche, filtre et valide tes tâches' },
   questionnaire: { label: 'Questionnaire', icon: 'clipboard-list', sub: 'Pré-remplis ton hub en répondant à quelques questions' },
-  timeline:  { label: 'Calendrier annuel', tab: 'Année',        icon: 'calendar-range',   sub: 'Ce qui t’attend sur les 12 prochains mois' },
+  timeline:  { label: 'Calendrier',               icon: 'calendar-days',    sub: 'Le mois jour par jour, ou les douze mois à venir' },
   vehicules: { label: 'Véhicules', tab: 'Véhicules',                icon: 'car',              sub: 'Contrôles, entretiens, pneus et papiers par véhicule', cats: ['vehicule'] },
   urgence:   { label: 'En cas de pépin',          icon: 'siren',            sub: 'Urgences, assistance des contrats et contacts utiles en un appui' },
   contrats:  { label: 'Assurances & abonnements', tab: 'Contrats', icon: 'shield-check',     sub: 'Contrats actifs, reconductions et relevés de compteurs', cats: ['assurance', 'abonnement', 'compteur'] },

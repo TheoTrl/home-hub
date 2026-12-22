@@ -126,7 +126,7 @@ function viewHTML(v) {
   else if (v === 'bilan') html = BILAN.view();
   else if (v === 'urgence') html = URGENCE.view();
   else if (v === 'all') html = viewAll();
-  else if (v === 'timeline') html = viewTimeline();
+  else if (v === 'timeline') html = CAL.view();
   else if (v === 'settings') html = viewSettings();
   else if (v === 'questionnaire') html = Q.view();
   else if (v === 'sport') html = SPORT.view();
@@ -224,7 +224,7 @@ function route() {
 function nav(view, opts = {}) {
   if (!VIEWS[view]) view = 'semaine';
   ui.status = opts.status || 'all';
-  ui.cat = 'all'; ui.filters = false; ui.month = 0; ui.weekDay = ''; ui.homeEdit = false;
+  ui.cat = 'all'; ui.filters = false; ui.month = 0; ui.calDay = null; ui.weekDay = ''; ui.homeEdit = false;
   LIFE.closeForms(); HABITS.close(); if (ui.hit) LIFE.reveal(view, ui.hit);
   const h = '#/' + view + (opts.note ? '/' + opts.note : '');
   if (location.hash !== h) location.hash = h; else route();

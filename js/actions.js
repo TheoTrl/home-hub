@@ -295,6 +295,7 @@ document.addEventListener('click', e => {
     case 'week': ui.weekOff = +v ? 1 : 0; ui.weekDay = ''; renderView(); break;
     case 'bilan': ui.bilanOff = +v === -1 ? -1 : 0; nav('bilan'); break;
     case 'bilan-vu': BILAN.seen(v); renderView(); break;
+    case 'cal': CAL.on(v); break;
     case 'bloc': LIFE.onBloc(v); break;
     case 'week-day': ui.weekDay = ui.weekDay === v ? '' : v; renderView(); break;
     case 'week-skip': ui.weekSkip = [...(ui.weekSkip || []).filter(x => x !== v), v]; renderView(); break;

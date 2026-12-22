@@ -69,7 +69,7 @@ function formHTML(it, isEdit) {
 }
 function openForm(item = null, presetCat = null, preset = {}) {
   const isEdit = !!item, c = CATS[presetCat];
-  const it = item || { title: '', cat: presetCat || '', freq: { n: 1, unit: presetCat === 'garantie' ? 'once' : 'year' }, nextDate: fmt(addPeriod(today(), 1, presetCat === 'garantie' ? 'year' : 'month')), cost: 0, costPeriod: c && c.recurring ? 'month' : 'occurrence', asset: preset.asset || '', notes: '', km: null, startDate: null, autoRenew: !!(c && c.recurring), anchor: c ? c.anchor : 'done', history: [], archived: false };
+  const it = item || { title: '', cat: presetCat || '', freq: { n: 1, unit: preset.date || presetCat === 'garantie' ? 'once' : 'year' }, nextDate: preset.date || fmt(addPeriod(today(), 1, presetCat === 'garantie' ? 'year' : 'month')), cost: 0, costPeriod: c && c.recurring ? 'month' : 'occurrence', asset: preset.asset || '', notes: '', km: null, startDate: null, autoRenew: !!(c && c.recurring), anchor: c ? c.anchor : 'done', history: [], archived: false };
   formCtx = { id: isEdit ? item.id : null, doneToday: false };
   fEl('modal-root').innerHTML = formHTML(it, isEdit);
   fEl('f-title').value = it.title;

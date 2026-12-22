@@ -169,23 +169,6 @@ function viewVehicles() {
   return (vItems.length ? toolbar(scope) : '') + html;
 }
 
-/* Calendrier annuel : les douze mois d'un coup d'œil, puis le détail du mois choisi */
-function viewTimeline() {
-  const proj = buildProjection(scoped(null).filter(i => !i.archived));
-  const life = ui.cat === 'all' && !ui.q.trim(), T = fmt(today());
-  const months = proj.map(b => {
-    const last = fmt(new Date(b.date.getFullYear(), b.date.getMonth() + 1, 0));
-    return [...b.events.map(e => ({ ...e, d: e.late ? '' : fmt(e.date) })), ...(life ? LIFE.between(fmt(b.date) < T ? T : fmt(b.date), last) : [])].sort((x, y) => x.d.localeCompare(y.d));
-  });
-  const max = Math.max(1, ...months.map(m => m.length)), sel = Math.min(11, Math.max(0, ui.month | 0)), evs = months[sel];
-  const cell = (b, i) => { const n = months[i].length, on = i === sel; return `<button type="button" class="relative flex min-h-[5.25rem] flex-col justify-between overflow-hidden rounded-2xl border p-3 text-left transition ${on ? 'border-indigo-500 ring-2 ring-indigo-500/50' : 'border-transparent hover:border-indigo-500/40'}" style="background:rgb(var(--a5) / ${(n ? 0.08 + 0.34 * n / max : 0.04).toFixed(2)})" data-action="month" data-value="${i}" aria-pressed="${on}" aria-label="${cap(dfMonth.format(b.date))}, ${n} date${pl(n)}"><span class="text-[13px] font-bold">${cap(dfMonthOnly.format(b.date))}${b.date.getMonth() === 0 ? `<span class="muted"> ${b.date.getFullYear()}</span>` : ''}</span><span class="text-2xl font-extrabold leading-none tabular-nums">${n || '<span class="text-base font-semibold muted">–</span>'}</span></button>`; };
-  const evRow = e => (e.it ? lineItem(e.it, { sub: e.late ? null : `<span class="muted">${[cap(dfWeekday.format(e.date)), e.it.asset && esc(e.it.asset)].filter(Boolean).join(' · ')}</span>`, right: e.late ? '' : sideText(dfDM.format(e.date)), tick: e.late || fmt(e.date) === e.it.nextDate })
-    : `<li class="ligne pr-3" data-action="nav" data-view="${e.view}" ${e.recap ? `data-recap="${esc(e.recap)}"` : ''} tabindex="0"><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES[e.tone]}"><i data-lucide="${e.icon}" class="h-4 w-4"></i></span><div class="min-w-0 flex-1">${lineTitle(e.t)}<div class="text-[13px] leading-snug muted">${[cap(dfWeekday.format(parse(e.d))), e.sub].filter(Boolean).join(' · ')}</div></div>${sideText(dfDM.format(parse(e.d)))}</li>`);
-  return `<div class="mb-5">${catChips()}${ui.q ? `<div class="mt-3 flex flex-wrap items-center gap-2 text-sm muted"><i data-lucide="search" class="h-4 w-4"></i>Filtré sur « <span class="font-semibold text-slate-900 dark:text-white">${esc(ui.q)}</span> »<button type="button" class="btn btn-ghost px-2 py-1 text-xs" data-action="clear-search">Effacer</button></div>` : ''}</div>
-  <div class="grid items-start gap-6 xl:grid-cols-2"><div class="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5">${proj.map(cell).join('')}</div>
-  <div>${evs.length ? lineGroup(cap(dfMonth.format(proj[sel].date)), `${evs.length} date${pl(evs.length)}`, evs.map(evRow)) : `<h2 class="titre-g">${cap(dfMonth.format(proj[sel].date))}</h2>${smallEmpty('sun', 'Mois calme', 'Rien de prévu pour l’instant.')}`}</div></div>`;
-}
-
 /* Bloc « Sauvegarde automatique » des paramètres, selon l'état du fichier */
 function autoFileBlock() {
   const st = AUTOFILE.status(), m = AUTOFILE.info(), dir = AUTOFILE.kind() === 'dir', name = esc(m.name || (dir ? 'le dossier' : 'le fichier'));
