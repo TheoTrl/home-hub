@@ -31,6 +31,7 @@ const BILAN = (() => {
       late: cur ? liveItems().filter(i => statusOf(i) === 'late') : [],
       sport: { sessions, n: Math.max(sessions.length, daysDone), planned, min: sum(sessions.map(h => h.min)), sets: sum(sessions.map(h => h.sets.length)), pr: [...new Set(sessions.flatMap(h => h.pr))] },
       poids: { avg: avg(kg), n: kg.length, delta: kg.length && kgPrev.length ? avg(kg) - avg(kgPrev) : null },
+      habits: l.habits.filter(h => h.t.trim()).map(h => { const n = h.log.filter(d => inW(d, w)).length, days = Array.from({ length: span }, (_, i) => fmt(addDays(parse(w.from), i))).filter(d => HABITS.due(h, d) && (!h.since || d >= h.since) && (d !== fmt(today()) || h.log.includes(d))); return { t: h.t, n, of: Math.max(n, days.length) }; }).filter(h => h.of),
       supps: l.supps.map(s => ({ t: s.t, n: s.log.filter(d => inW(d, w)).length })),
       bought: l.shopping.filter(i => i.done && inW(i.d, w)).length,
       outings: l.outings.filter(o => o.done && inW(o.d, w)), seen: l.people.filter(p => inW(p.last, w)),
@@ -39,9 +40,10 @@ const BILAN = (() => {
       plan: cur ? sp.days.map((d, i) => ({ i, a: d.a.trim() })).filter(x => x.a) : [],
     };
   }
+  const habitPct = b => Math.round((100 * sum(b.habits.map(h => h.n))) / sum(b.habits.map(h => h.of)));
   /* Une phrase pour tout dire (aussi pour la notification) */
   function sentence(b) {
-    const s = [b.done.length && `${b.done.length} échéance${pl(b.done.length)} faite${pl(b.done.length)}`, b.sport.n && `${b.sport.n} séance${pl(b.sport.n)} de sport`,
+    const s = [b.done.length && `${b.done.length} échéance${pl(b.done.length)} faite${pl(b.done.length)}`, b.sport.n && `${b.sport.n} séance${pl(b.sport.n)} de sport`, b.habits.length && `habitudes tenues à ${habitPct(b)} %`,
       b.poids.delta !== null && Math.abs(b.poids.delta) >= 0.05 && `${b.poids.delta < 0 ? '−' : '+'}${nf1.format(Math.abs(b.poids.delta))} kg`, b.sport.pr.length && `${b.sport.pr.length} record${pl(b.sport.pr.length)}`].filter(Boolean);
     return s.length ? cap(s.join(', ')) + '.' : 'Une semaine calme : rien de noté pour l’instant.';
   }
@@ -58,17 +60,18 @@ const BILAN = (() => {
       ${tileStat('circle-check', 'emerald', 'Échéances', b.done.length, b.late.length ? `${b.late.length} en retard` : 'faites')}
       ${tileStat('dumbbell', 'sky', 'Sport', b.sport.planned ? `${b.sport.n}/${b.sport.planned}` : b.sport.n, b.sport.min ? `${b.sport.min} min` : 'séances')}
       ${tileStat('scale', 'teal', 'Poids', b.poids.n ? `${nf1.format(b.poids.avg)} kg` : '—', b.poids.delta === null ? (b.poids.n ? 'moyenne' : 'aucune pesée') : `${b.poids.delta <= 0 ? '−' : '+'}${nf1.format(Math.abs(b.poids.delta))} kg / semaine d’avant`)}
-      ${tileStat('pill', 'amber', 'Compléments', suppPct === null ? '—' : `${Math.min(100, suppPct)} %`, suppPct === null ? 'aucun suivi' : 'des prises')}
+      ${b.habits.length ? tileStat('flame', 'orange', 'Habitudes', `${habitPct(b)} %`, suppPct === null ? 'des jours prévus' : `compléments : ${Math.min(100, suppPct)} %`) : tileStat('pill', 'amber', 'Compléments', suppPct === null ? '—' : `${Math.min(100, suppPct)} %`, suppPct === null ? 'aucun suivi' : 'des prises')}
       ${tileStat('shopping-cart', 'orange', 'Courses', b.bought, `article${pl(b.bought)} acheté${pl(b.bought)}`)}
       ${tileStat('heart-handshake', 'violet', 'Vie perso', b.outings.length + b.seen.length, `sortie${pl(b.outings.length)} et proche${pl(b.seen.length)}`)}</div>`;
     const doneList = b.done.length ? lineGroup('Échéances faites', b.done.length, b.done.slice(0, 12).map(x => li('circle-check', esc(x.it.title), `${when(x.d)} · ${esc(CATS[x.it.cat] ? CATS[x.it.cat].label : '')}`))) : '';
     const sport = b.sport.sessions.length ? lineGroup('Séances de sport', b.sport.sessions.length, b.sport.sessions.map(h => li('dumbbell', esc(h.t), `${when(h.d)} · ${h.min} min · ${h.sets.length} série${pl(h.sets.length)}`, h.pr.length ? `<span class="pill bg-amber-500/15 text-amber-700 dark:text-amber-300">${ic('trophy', 'h-3 w-3')}${h.pr.length}</span>` : ''))) : '';
     const suppList = supps.length ? `<section class="mb-5"><h2 class="titre-g">Compléments</h2><div class="card space-y-2 p-4">${supps.map(s => `<div class="grid grid-cols-[minmax(0,1fr)_7rem_2.5rem] items-center gap-3 text-sm"><span class="truncate">${esc(s.t)}</span><span class="h-2 overflow-hidden rounded-full bg-slate-900/5 dark:bg-white/[0.06]"><span class="block h-full rounded-full ${s.n >= b.span ? 'bg-emerald-500' : 'bg-amber-500'}" style="width:${Math.round((Math.min(s.n, b.span) / b.span) * 100)}%"></span></span><span class="text-right tabular-nums muted">${s.n}/${b.span}</span></div>`).join('')}</div></section>` : '';
+    const habits = b.habits.length ? `<section class="mb-5"><h2 class="titre-g">Habitudes</h2><div class="card space-y-2 p-4">${b.habits.map(h => `<div class="grid grid-cols-[minmax(0,1fr)_7rem_2.5rem] items-center gap-3 text-sm"><span class="truncate">${esc(h.t)}</span><span class="h-2 overflow-hidden rounded-full bg-slate-900/5 dark:bg-white/[0.06]"><span class="block h-full rounded-full bg-emerald-500" style="width:${Math.round((100 * h.n) / h.of)}%"></span></span><span class="text-right tabular-nums muted">${h.n}/${h.of}</span></div>`).join('')}</div></section>` : '';
     const vie = b.outings.length || b.seen.length ? lineGroup('Vie perso', b.outings.length + b.seen.length, [...b.outings.map(o => li('party-popper', esc(o.t || 'Sortie'), when(o.d))), ...b.seen.map(p => li('user-round-check', `Vu : ${esc(p.name)}`, when(p.last)))]) : '';
     const late = b.late.length ? lineGroup('Encore en retard', b.late.length, b.late.slice(0, 8).map(i => lineItem(i)), 'text-red-600 dark:text-red-400') : '';
     const coming = [...b.coming.slice(0, 8).map(i => lineItem(i)), ...b.plan.map(x => li('dumbbell', esc(x.a), `${esc(['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][x.i])} · séance prévue`)), ...b.birthdays.map(x => li('cake', esc(LIFE.bdayTitle(x)), when(x.date)))];
     const nextBox = off === 0 ? (coming.length ? lineGroup('La semaine prochaine', coming.length, coming) : `<section class="mb-5"><h2 class="titre-g">La semaine prochaine</h2>${smallEmpty('calendar-check', 'Rien de prévu pour l’instant', 'Profite, ou avance un projet.')}</section>`) : '';
-    return `${tabs}${head}${tiles}<div class="grid items-start gap-x-6 lg:grid-cols-2"><div class="min-w-0">${doneList}${sport}${late}</div><div class="min-w-0">${suppList}${vie}${nextBox}</div></div>`;
+    return `${tabs}${head}${tiles}<div class="grid items-start gap-x-6 lg:grid-cols-2"><div class="min-w-0">${doneList}${sport}${late}</div><div class="min-w-0">${habits}${suppList}${vie}${nextBox}</div></div>`;
   }
   /* Rappel en tête de l'accueil : le dimanche (semaine en cours) et le lundi (semaine passée), jusqu'à ce qu'on le ferme */
   function teaser() {

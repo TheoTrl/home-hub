@@ -128,6 +128,8 @@ const LIFE = (() => {
       poids: arr(l.poids, x => ({ id: ID(x), d: D(x.d), kg: S(x.kg, 6), cm: S(x.cm, 6) })).slice(-500),
       supps: arr(l.supps, x => ({ id: ID(x), t: S(x.t, 80), dose: S(x.dose, 40), when: Object.hasOwn(WHEN, x.when) ? x.when : 'matin', n: S(x.n, 400), // compléments ; log = jours de prise (60 au plus)
         log: [...new Set((Array.isArray(x.log) ? x.log : []).map(D).filter(Boolean))].sort().slice(-60) })).slice(0, 40),
+      habits: arr(l.habits, x => ({ id: ID(x), t: S(x.t, 80), j: [...new Set(S(x.j).replace(/[^0-6]/g, ''))].sort().join('') || '0123456', since: D(x.since), // habitudes : jours prévus (0 = lundi), jours faits (400 au plus)
+        log: [...new Set((Array.isArray(x.log) ? x.log : []).map(D).filter(Boolean))].sort().slice(-400) })).slice(0, 40),
       contacts: arr(l.contacts, x => ({ id: ID(x), t: S(x.t, 60), tel: S(x.tel, 30), n: S(x.n, 200) })).slice(0, 60), // « En cas de pépin » : contacts utiles
       dishes: arr(l.dishes, x => ({ id: ID(x), name: S(x.name, 120), ing: S(x.ing, 600) })).filter(x => x.name.trim()),
       projects: arr(l.projects, x => ({ id: ID(x), type: PTYPES[x.type] ? x.type : 'perso', title: S(x.title, 120), date: D(x.date), notes: S(x.notes, 4000), steps: arr(x.steps, item), collapsed: !!x.collapsed })),
@@ -455,6 +457,9 @@ const LIFE = (() => {
     s.log = s.log.filter(d => d !== T); if (on) s.log = [...s.log, T].sort().slice(-60);
     refresh();
   }
+  /* Compléments nommés, dans l'ordre de la journée, et leur ligne à cocher (accueil et page Habitudes) */
+  const supps = () => { const k = Object.keys(WHEN); return state.life.supps.filter(s => s.t.trim()).sort((a, b) => k.indexOf(a.when) - k.indexOf(b.when)); };
+  const suppLine = s => { const on = s.log.includes(fmt(today())); return `<li class="flex min-h-[2.75rem] items-center gap-2"><div class="min-w-0 flex-1">${lineTitle(`<span class="${on ? 'fait' : ''}">${esc(s.t)}</span>`)}<p class="truncate text-[13px] leading-snug muted">${[s.dose && esc(s.dose), WHEN[s.when]].filter(Boolean).join(' · ')}</p></div><label class="rond -mr-2"><input type="checkbox" data-supp="${esc(s.id)}" ${on ? 'checked' : ''} aria-label="${esc(s.t)} pris aujourd’hui" /></label></li>`; };
   function suppPanel() {
     const l = state.life, T = fmt(today()), from = fmt(addDays(today(), -6)), order = Object.keys(WHEN);
     const list = [...l.supps].sort((a, b) => order.indexOf(a.when) - order.indexOf(b.when)), left = list.filter(s => !s.log.includes(T)).length;
@@ -1386,7 +1391,7 @@ const LIFE = (() => {
      « demi » : petite carte, deux de front sur téléphone. L'ordre est celui d'origine. */
   const BLOCS = {
     sport: ['Séance du jour', 'dumbbell', 'carte'], menu: ['Menu', 'utensils', 'demi'], poids: ['Poids', 'scale', 'demi'],
-    supps: ['Compléments', 'pill', 'carte'], courses: ['Courses', 'shopping-cart', 'carte'], semaine: ['La semaine', 'calendar-days', 'plein'],
+    habitudes: ['Habitudes', 'flame', 'carte'], courses: ['Courses', 'shopping-cart', 'carte'], semaine: ['La semaine', 'calendar-days', 'plein'],
     avenir: ['Prochaines dates', 'calendar-clock', 'large'], proches: ['Proches', 'users', 'carte'],
   };
   /* Ordre choisi sur cet appareil ; un bloc ajouté depuis se range après celui qui le précède à l'origine */
@@ -1451,9 +1456,9 @@ const LIFE = (() => {
       return bloc('poids', toForme('poids'), '', `${w ? `<p class="text-2xl font-extrabold leading-none tabular-nums">${nf1.format(w.avg)}<span class="text-sm font-bold muted"> kg</span></p><p class="mt-1 text-[13px] leading-snug muted">${[trend || 'Moyenne sur 7 jours', w.goal && w.left > 0.05 && `encore ${nf1.format(w.left)} kg`].filter(Boolean).join(' · ')}</p>` : '<p class="text-[13px] muted">Ta première pesée :</p>'}
         <label class="mt-2.5 flex items-center gap-2"><input class="input min-w-0 flex-1 px-3 py-1.5 tabular-nums" inputmode="decimal" enterkeyhint="done" data-pesee placeholder="Peser" value="${now ? esc(now.kg.replace('.', ',')) : ''}" aria-label="Poids du jour en kilos" /><span class="text-[13px] muted">kg</span></label>`);
     },
-    supps() {
-      const l = [...state.life.supps].sort((a, b) => Object.keys(WHEN).indexOf(a.when) - Object.keys(WHEN).indexOf(b.when)), T = fmt(today()), left = l.filter(s => !s.log.includes(T)).length;
-      return l.length ? bloc('supps', toForme('jour'), left ? `${l.length - left}/${l.length}` : 'Tout est pris', `<ul>${l.map(s => { const on = s.log.includes(T); return `<li class="flex min-h-[2.75rem] items-center gap-2"><div class="min-w-0 flex-1">${lineTitle(`<span class="${on ? 'fait' : ''}">${esc(s.t || 'Sans nom')}</span>`)}<p class="truncate text-[13px] leading-snug muted">${[s.dose && esc(s.dose), WHEN[s.when]].filter(Boolean).join(' · ')}</p></div><label class="rond -mr-2"><input type="checkbox" data-supp="${esc(s.id)}" ${on ? 'checked' : ''} aria-label="${esc(s.t || 'Complément')} pris aujourd’hui" /></label></li>`; }).join('')}</ul>`) : '';
+    habitudes() {
+      const h = HABITS.home();
+      return bloc('habitudes', goView('habitudes'), h.n ? (h.left ? `${h.n - h.left}/${h.n}` : 'Tout est fait') : '', h.n ? `<ul>${h.html}</ul>` : '<p class="text-[13px] muted">Une petite chose à cocher chaque jour ? Commence ici.</p>');
     },
     courses() {
       const l = state.life.shopping.filter(i => !i.done).sort((a, b) => !!b.u - !!a.u);
@@ -1519,7 +1524,7 @@ const LIFE = (() => {
     supps: k => { const c = SUPPS.find(x => x[0] === k) || ['', '', 'matin', '']; return { id: uid(), t: c[0], dose: c[1], when: c[2], n: c[3], log: [] }; },
   };
   const FOCUS = { people: 'name', outings: 't', projects: 'title', salons: 'name', notes: 'title', poids: 'kg', supps: 't' };
-  const DEL_LABEL = { people: 'Proche retiré', outings: 'Sortie supprimée', projects: 'Projet supprimé', salons: 'Salon supprimé', notes: 'Note supprimée', who: 'Personne retirée', items: 'Idée retirée', steps: 'Étape supprimée', shopping: 'Article retiré', poids: 'Pesée supprimée', supps: 'Complément retiré' };
+  const DEL_LABEL = { people: 'Proche retiré', outings: 'Sortie supprimée', projects: 'Projet supprimé', salons: 'Salon supprimé', notes: 'Note supprimée', who: 'Personne retirée', items: 'Idée retirée', steps: 'Étape supprimée', shopping: 'Article retiré', poids: 'Pesée supprimée', supps: 'Complément retiré', habits: 'Habitude retirée' };
   let saveTimer = null, pending = null, ptrDown = false, inClick = false;
   const later = () => { unsaved = true; clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
   /* Re-rendu : tout de suite après un clic sur nos boutons ; sinon après le clic en cours
@@ -1539,7 +1544,7 @@ const LIFE = (() => {
     let sel = '';
     if (f ? f.path === 'course-q' : a && a.id === 'course-q') sel = '#course-q';
     else if (f) sel = f.path.startsWith('new:') ? toSel('lifeNew', f.path.slice(4)) : toSel('life', f.path);
-    else if (mine) { const k = ['life', 'lifeNew', 'lifeDel', 'lifeSeen'].find(x => a.dataset[x]); if (k) sel = toSel(k, a.dataset[k]); }
+    else if (mine) { const k = ['life', 'lifeNew', 'lifeDel', 'lifeSeen', 'supp', 'habit', 'habitDay', 'habitOpen', 'habitEdit'].find(x => a.dataset[x]); if (k) sel = toSel(k, a.dataset[k]) + (k === 'habitDay' ? toSel('d', a.dataset.d) : ''); }
     let pos = null; try { if (!f && mine && typeof a.selectionStart === 'number') pos = a.selectionStart; } catch (_) {}
     const y = fEl('main').scrollTop;
     save(); renderAll(); fEl('main').scrollTop = y;
@@ -1682,5 +1687,5 @@ const LIFE = (() => {
   }
   const VIEWS_ = { loisirs: viewLoisirs, courses: viewCourses, forme: viewForme, projets: viewProjets, minitaku: viewMinitaku, carnet: viewCarnet };
   readSteps();
-  return { view: k => VIEWS_[k](), weekPlan: formeSeances, sessionHTML, sportStats, normalizeLife, demoProjects, roll, badge, onBloc, blocOrder, nextDates, weigh, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
+  return { view: k => VIEWS_[k](), weekPlan: formeSeances, sessionHTML, sportStats, normalizeLife, demoProjects, roll, badge, refresh, supps, suppLine, onBloc, blocOrder, nextDates, weigh, between, reveal, editing, closeForms, rayonOf, weekData, weekView, birthdays, bdayTitle, nextBirthday, upcomingSteps, shoppingFromMenus, weightStats, takeSupp, SUPPS, sessionOf, stepsOf, sessionFor, markStep, recipeOf, projectOf, sheetsFor, tripsOn, recapText, openRecap, noteParts, noteHTML, folders, shop, addArticle, addArticles, parseArticle, splitArticles, shoppingLine, addQty, stepQty, artIcon, rayons, moveRayon, shopSearch, listText, saveList, buy, artForm, listForm, orderForm, CATALOGUE: CAT };
 })();

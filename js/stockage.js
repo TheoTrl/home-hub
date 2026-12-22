@@ -259,7 +259,7 @@ function merge3(base, mine, theirs, mineWins = true, clash = { n: 0 }) {
     if (by('id')) return mergeLists(b, mine, theirs, x => x.id, mineWins, clash);
     if (by('w')) return mergeLists(b, mine, theirs, x => x.w, mineWins, clash).sort((x, y) => String(x.w).localeCompare(String(y.w))); // bilan sportif de la semaine
     const key = ['date', 'd'].find(by);
-    if (!key && mine.length === theirs.length && mine.length === b.length) return mine.map((x, i) => merge3(b[i], x, theirs[i], mineWins, clash)); // jours de la semaine
+    if (!key && all.every(isObj) && mine.length === theirs.length && mine.length === b.length) return mine.map((x, i) => merge3(b[i], x, theirs[i], mineWins, clash)); // jours de la semaine
     const out = mergeLists(b, mine, theirs, canon, mineWins, clash);
     if (!key) return out;
     const ref = [mine, theirs, b].find(a => a.length > 1 && a[0][key] !== a[a.length - 1][key]), down = ref ? ref[0][key] > ref[ref.length - 1][key] : key === 'date';
@@ -307,7 +307,7 @@ function dailyOf() {
     courses: l.shopping.filter(i => i.u && !i.done && c(i.t)).map(i => c(i.t, 40)).slice(0, 8) };
 }
 const SYNC = (() => {
-  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 8; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
+  const KEY = 'lifehomehub.sync.v1', BASE = 'lifehomehub.sync.base.v1', API = 'https://api.github.com', REPO = 'life-home-hub-data', FILE = 'hub.json', SCHEMA = 9; // SCHEMA : à augmenter quand un champ est ajouté aux données (un hub plus ancien l'effacerait)
   const LOCAL = ['theme', 'look', 'home', 'blocs', 'collapsed', 'listMode', 'notify', 'lastNotify', 'lastExport', 'exportSnooze', 'since', 'qLater']; // réglages propres à chaque appareil
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   let cfg = read(KEY), status = cfg ? 'idle' : 'off', error = '', timer = null, running = false, again = false, applying = false, typed = 0, remote = null;

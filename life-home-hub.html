@@ -7,7 +7,8 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com; img-src 'self' data: blob: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
 <!-- Date de mise en ligne, écrite par outils/publier.sh (vide ici : pas de vérification en double-clic ni en aperçu) -->
-<meta name="hub-version" content="2026-12-22T23:01:48Z" />
+<meta name="hub-version" content="2026-12-22T23:06:41Z" />
+<!-- SCHEMA = 9 : numéro de js/stockage.js, recopié ici car un appareil resté sur l'ancienne version le cherche dans cette page avant de se mettre à jour -->
 <style>
   /* Couleurs du hub : le thème clair, puis les trois thèmes sombres (Nuit, Noir profond, Forêt). a2 à a7 : la couleur d'accent, « on » : le texte posé dessus */
   :root { --fond: 244 245 251; --carte: 255 255 255; --pop: 255 255 255; --pop2: 255 255 255; --cote: 255 255 255; --on: 255 255 255; --a2: 199 210 254; --a3: 165 180 252; --a4: 129 140 248; --a5: 99 102 241; --a6: 79 70 229; --a7: 67 56 202; }
@@ -184,7 +185,7 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 <!-- Style précalculé (outils/precalcul.mjs) : après les styles maison, comme le faisait Tailwind dans le navigateur -->
-<link rel="stylesheet" href="hub.css?v=778d63bf" />
+<link rel="stylesheet" href="hub.css?v=ea974d59" />
 </head>
 <body class="preload overflow-hidden font-sans">
 <noscript><p style="padding:2rem">Cette application nécessite JavaScript.</p></noscript>
@@ -226,18 +227,19 @@
 <div id="toasts" class="fixed left-1/2 z-[80] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2 sm:left-auto sm:right-6 sm:translate-x-0" aria-live="polite"></div>
 <input type="file" id="import-file" accept="application/json,.json" class="hidden" />
 
-<script src="js/base.js?v=ba47f623"></script>
-<script src="js/stockage.js?v=0294cba8"></script>
+<script src="js/base.js?v=b2aff77b"></script>
+<script src="js/stockage.js?v=433c6b6b"></script>
 <script src="js/composants.js?v=344a42a2"></script>
-<script src="js/vues.js?v=905acd9b"></script>
-<script src="js/habillage.js?v=f57cd901"></script>
-<script src="js/formulaire.js?v=306e0716"></script>
+<script src="js/vues.js?v=f19f4ce8"></script>
+<script src="js/habillage.js?v=7125ef9b"></script>
+<script src="js/formulaire.js?v=093a023b"></script>
 <script src="js/actions.js?v=aab92254"></script>
 <script src="js/questionnaire.js?v=7b1aff80"></script>
-<script src="js/vie.js?v=d4489d69"></script>
+<script src="js/vie.js?v=7f5b0f30"></script>
 <script src="js/sport.js?v=a88b468f"></script>
-<script src="js/bilan.js?v=84a2c067"></script>
+<script src="js/habitudes.js?v=a498c04b"></script>
+<script src="js/bilan.js?v=f9800261"></script>
 <script src="js/urgence.js?v=6181917b"></script>
-<script src="js/demarrage.js?v=627bdaa4"></script>
+<script src="js/demarrage.js?v=8ce5c8d4"></script>
 </body>
 </html>

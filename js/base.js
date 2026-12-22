@@ -113,6 +113,7 @@ const VIEWS = {
   routines:  { label: 'Routines',                 icon: 'list-todo',        sub: 'Tâches du quotidien, de la semaine, du mois…', cats: ['routine'] },
   loisirs:   { label: 'Loisirs & proches', tab: 'Proches',        icon: 'users',            sub: 'Amis, famille, sorties et idées d’activités', life: true },
   courses:   { label: 'Courses',                  icon: 'shopping-cart',    sub: 'Ta liste, rangée par rayon', life: true },
+  habitudes: { label: 'Habitudes',                icon: 'flame',            sub: 'Un appui par jour, et la série s’allonge', life: true },
   sport:     { label: 'Sport',                    icon: 'dumbbell',         sub: 'Séance guidée, programme, charges et progrès', life: true },
   forme:     { label: 'Repas & forme',            icon: 'salad',            sub: 'Menus, compléments, poids et bonnes habitudes', life: true },
   projets:   { label: 'Projets & voyages', tab: 'Projets',        icon: 'rocket',           sub: 'Projets de l’année, démarches et voyages, étape par étape', life: true },

@@ -159,7 +159,7 @@ function setOnce() { const b = $('#f-freqs [data-unit="once"]'); if (b) b.click(
    Tout se devine ici, sur l'appareil, par des règles en français : rien ne part sur internet. */
 const QUICK = { // libellé, image, message une fois ajouté
   rdv: ['Rendez-vous', '📅', 'Rendez-vous noté'], shopping: ['Courses', '🛒', 'Ajouté aux courses'], ideas: ['Idée de sortie', '💡', 'Idée de sortie notée'],
-  mkTodo: ['Minitaku', '🏪', 'Ajouté à Minitaku'], notes: ['Note', '📝', 'Note créée'], poids: ['Pesée', '⚖️', 'Pesée notée'],
+  mkTodo: ['Minitaku', '🏪', 'Ajouté à Minitaku'], notes: ['Note', '📝', 'Note créée'], poids: ['Pesée', '⚖️', 'Pesée notée'], habits: ['Habitude', '🔥', 'Habitude ajoutée'],
 };
 const SMART_PRE = [ // le mot de tête choisit la place et disparaît ; « acheter » cède devant une date (« Acheter un cadeau samedi »)
   [/^(?:courses?|liste de courses|[àa] acheter)\s*:\s*/i, 'shopping'],
@@ -167,6 +167,7 @@ const SMART_PRE = [ // le mot de tête choisit la place et disparaît ; « achet
   [/^minitaku\b\s*:?\s*/i, 'mkTodo'],
   [/^(?:note|noter|[àa] noter)\s*:?\s+|^carnet\s*:\s*/i, 'notes'],
   [/^(?:rdv|rendez-vous)\s*:\s*/i, 'rdv'],
+  [/^(?:nouvelle )?habitude\s*:?\s+/i, 'habits'],
   [/^acheter\s*:?\s+(?:(?:du|des|de la|le|la|les|un|une)\s+|(?:de l|d|l)['’])?/i, 'shopping', true],
 ];
 const SMART_KG = /^(je p[eè]se|poids|pes[ée]e)?\s*:?\s*(\d{2,3}(?:[.,]\d{1,2})?)\s*(kg|kilos?)?$/i;
@@ -196,6 +197,7 @@ function smartText(e) {
   if (e.kind === 'rdv') return [e.title, e.date ? when(e.date) + (e.time ? ` à ${hourText(e.time)}` : '') : 'date à choisir', e.freq ? freqLabel(e.freq).toLowerCase() : ''].filter(Boolean).join(' · ');
   if (e.kind === 'shopping') return LIFE.splitArticles(e.text).map(x => { const a = LIFE.parseArticle(x); return a.q ? `${a.t} (${a.q})` : a.t; }).join(', ');
   if (e.kind === 'poids') return `${e.kg} kg aujourd’hui`;
+  if (e.kind === 'habits') { const h = HABITS.read(e.text); return `${h.t} · ${HABITS.daysText(h.j)}`; }
   if ((e.kind === 'ideas' || e.kind === 'mkTodo') && e.date) return `${e.title} · ${when(e.date)}`;
   return e.text;
 }
@@ -208,11 +210,12 @@ function smartApply(list) {
     else if (e.kind === 'shopping') { if (!LIFE.addArticles(e.text).some(Boolean)) continue; }
     else if (e.kind === 'ideas' || e.kind === 'mkTodo') l[e.kind].push({ id, t: e.date ? e.title : e.text, d: e.date, done: false });
     else if (e.kind === 'notes') l.notes.unshift({ id, title: e.text.length > 120 ? e.text.slice(0, 80).trim() + '…' : e.text, body: e.text.length > 120 ? e.text : '', kind: '', who: [] });
+    else if (e.kind === 'habits') { const h = HABITS.read(e.text); l.habits.push({ ...HABITS.make(h.t, h.j), id }); }
     else if (e.kind === 'poids' && e.kg) l.poids.push({ id, d: fmt(today()), kg: e.kg, cm: '' });
     else continue;
     ids.add(id); done.push(e);
   }
-  return { done, undo: () => { state.items = state.items.filter(x => !ids.has(x.id)); for (const k of ['ideas', 'mkTodo', 'notes', 'poids']) state.life[k] = state.life[k].filter(x => !ids.has(x.id)); state.life.shopping = JSON.parse(shop); save(); renderAll(); } };
+  return { done, undo: () => { state.items = state.items.filter(x => !ids.has(x.id)); for (const k of ['ideas', 'mkTodo', 'notes', 'poids', 'habits']) state.life[k] = state.life[k].filter(x => !ids.has(x.id)); state.life.shopping = JSON.parse(shop); save(); renderAll(); } };
 }
 let quickOver = new Map(); // places choisies à la main, par ligne
 const FINE = () => window.matchMedia('(pointer: fine)').matches;
@@ -222,7 +225,7 @@ function quickPreview() {
   // l'étiquette cache un vrai menu déroulant (transparent, posé dessus) : petit à l'œil, 16 px pour le téléphone
   box.innerHTML = list.map((e, i) => `<li class="flex items-center gap-2.5 rounded-xl bg-slate-900/[0.04] p-2 dark:bg-white/[0.05]"><label class="relative inline-flex shrink-0 items-center gap-1 rounded-lg bg-carte px-2 py-1 text-xs font-semibold shadow-sm ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-indigo-500 dark:ring-white/10"><span aria-hidden="true">${QUICK[e.kind][1]}</span>${e.kind === 'rdv' && e.freq ? 'Échéance' : QUICK[e.kind][0]}<span class="muted" aria-hidden="true">▾</span><select class="absolute inset-0 h-full w-full cursor-pointer opacity-0" data-quick-line="${i}" aria-label="Où ranger « ${esc(e.raw.slice(0, 40))} »">${opts(e)}</select></label><span class="line-clamp-2 min-w-0 flex-1 text-sm leading-snug [overflow-wrap:anywhere] ${e.kind === 'rdv' && !e.date ? 'text-amber-600 dark:text-amber-300' : ''}">${esc(smartText(e))}</span></li>`).join('');
   fEl('quick-go').lastElementChild.textContent = list.length > 1 ? `Tout ajouter (${list.length})` : 'Ajouter';
-  fEl('quick-hint').textContent = !list.length ? `Une chose par ligne${FINE() ? ' (Maj + Entrée)' : ''} : rendez-vous, courses, idée, note, pesée… Le hub range tout seul.` : list.some(e => e.kind === 'rdv' && !e.date) ? 'Sans jour reconnu, la fiche complète s’ouvrira pour choisir la date.' : 'Pas la bonne place ? Change-la dans la liste.';
+  fEl('quick-hint').textContent = !list.length ? `Une chose par ligne${FINE() ? ' (Maj + Entrée)' : ''} : rendez-vous, courses, idée, note, pesée, habitude… Le hub range tout seul.` : list.some(e => e.kind === 'rdv' && !e.date) ? 'Sans jour reconnu, la fiche complète s’ouvrira pour choisir la date.' : 'Pas la bonne place ? Change-la dans la liste.';
 }
 function quickSubmit() {
   const f = fEl('quick-text'), list = smartParse(f.value, quickOver); if (!list.length) { f.focus(); return; }

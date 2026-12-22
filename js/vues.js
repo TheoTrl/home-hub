@@ -273,6 +273,8 @@ const SEARCH = (() => {
     });
     l.meals.forEach((m, i) => has(m.midi, m.soir) && add('forme:menus', 'utensils', [m.midi, m.soir].filter(Boolean).join(' / '), `Menu du ${DAYS[i]}`, has(m.midi) ? m.midi : m.soir));
     l.shopping.forEach(i => !i.done && has(i.t) && add('courses', 'shopping-cart', i.t, 'Liste de courses'));
+    l.habits.forEach(h => has(h.t) && add('habitudes', 'flame', h.t, 'Habitude'));
+    l.supps.forEach(s => has(s.t, s.n) && add('forme:jour', 'pill', s.t || 'Complément', [s.dose, 'Complément'].filter(Boolean).join(' · ')));
     l.mealIdeas.forEach(i => has(i.t) && add('forme:menus', 'chef-hat', i.t, 'Idée de repas'));
     l.diet.forEach(i => has(i.t) && add('forme:jour', 'salad', i.t, 'Objectif alimentaire'));
     l.sport.days.forEach((d, i) => has(d.a) && add('sport:programme', 'dumbbell', d.a, `Sport · ${DAYS[i]}`));

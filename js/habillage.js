@@ -22,7 +22,7 @@ function navBadge(key) {
 const SPACES = {
   accueil:   { label: 'Accueil',   icon: 'house',         tabs: ['semaine', 'timeline', 'bilan'] },
   echeances: { label: 'Échéances', icon: 'list-checks',   tabs: ['all', 'routines', 'vehicules', 'contrats', 'logement', 'admin', 'urgence'] },
-  vie:       { label: 'Vie perso', icon: 'heart',         tabs: ['loisirs', 'sport', 'forme', 'projets', 'minitaku', 'carnet'] },
+  vie:       { label: 'Vie perso', icon: 'heart',         tabs: ['loisirs', 'habitudes', 'sport', 'forme', 'projets', 'minitaku', 'carnet'] },
   courses:   { label: 'Courses',   icon: 'shopping-cart', tabs: ['courses'] },
   reglages:  { label: 'Réglages',  icon: 'settings',      tabs: ['settings', 'questionnaire'] },
 };
@@ -130,6 +130,7 @@ function viewHTML(v) {
   else if (v === 'settings') html = viewSettings();
   else if (v === 'questionnaire') html = Q.view();
   else if (v === 'sport') html = SPORT.view();
+  else if (v === 'habitudes') html = HABITS.view();
   else if (VIEWS[v].life) html = LIFE.view(v);
   else html = viewModule(v);
   // « Toutes les échéances » place déjà ce bloc elle-même ; partout ailleurs il vient en tête
@@ -224,7 +225,7 @@ function nav(view, opts = {}) {
   if (!VIEWS[view]) view = 'semaine';
   ui.status = opts.status || 'all';
   ui.cat = 'all'; ui.filters = false; ui.month = 0; ui.weekDay = ''; ui.homeEdit = false;
-  LIFE.closeForms(); if (ui.hit) LIFE.reveal(view, ui.hit);
+  LIFE.closeForms(); HABITS.close(); if (ui.hit) LIFE.reveal(view, ui.hit);
   const h = '#/' + view + (opts.note ? '/' + opts.note : '');
   if (location.hash !== h) location.hash = h; else route();
 }
