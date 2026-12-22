@@ -131,7 +131,7 @@ function trackLine(it) {
   const ci = cancelInfo(it);
   if (ci) {
     const tip = `Dernier jour pour résilier avant ${ci.term === (it.contract.commitEnd || '') ? 'la fin d’engagement' : 'la reconduction'} du ${fmtDate(ci.term)}${ci.notice ? ` · préavis de ${ci.notice} mois` : ''}`;
-    parts.push(ci.alert ? `<span class="chip !bg-amber-400/15 !text-amber-700 dark:!text-amber-300" title="${tip}"><i data-lucide="calendar-x" class="h-3 w-3"></i>À résilier avant le ${fmtDate(ci.by)}</span>`
+    parts.push(ci.alert ? `<span class="chip !bg-amber-400/15 !text-amber-800 dark:!text-amber-300" title="${tip}"><i data-lucide="calendar-x" class="h-3 w-3"></i>À résilier avant le ${fmtDate(ci.by)}</span>`
       : `<span class="inline-flex items-center gap-1 muted" title="${tip}"><i data-lucide="calendar-x" class="h-3.5 w-3.5"></i>${ci.missed ? 'Reconduction engagée · r' : 'R'}ésiliable jusqu’au ${fmtDate(ci.by)}</span>`);
     if (ci.committed) parts.push(`<span class="chip" title="Fin d’engagement">Engagé jusqu’au ${fmtDate(it.contract.commitEnd)}</span>`);
   }

@@ -6,9 +6,14 @@
    ============================================================ */
 const icons = () => { if (window.lucide) lucide.createIcons(); };
 
+/* Échéances urgentes ou en retard. Ce nombre ne s'affiche qu'une fois par écran : barre du bas ou barre latérale */
+const urgentCount = () => liveItems().filter(isUrgent).length;
+/* Couleur d'un compteur : rouge s'il y a du retard, orange si c'est pour bientôt, neutre pour les courses */
+const lateIn = cats => liveItems().some(i => (!cats || cats.includes(i.cat)) && statusOf(i) === 'late');
+const badgeTone = s => (s === 'courses' ? 'calme' : s === 'echeances' && !lateIn() ? 'tiede' : '');
+const pageTone = k => (VIEWS[k].cats && !lateIn(VIEWS[k].cats) ? 'tiede' : '');
 function navBadge(key) {
   const cats = VIEWS[key].cats;
-  if (key === 'overview') return liveItems().filter(isUrgent).length;
   if (VIEWS[key].life) return key === 'sport' ? 0 : LIFE.badge(key);
   if (!cats) return 0;
   return liveItems().filter(i => cats.includes(i.cat) && isUrgent(i)).length;
@@ -31,7 +36,7 @@ function navOrder(g) {
   return [...saved, ...def.filter(k => !saved.includes(k))];
 }
 function spaceBadge(s) {
-  if (s === 'echeances') return liveItems().filter(isUrgent).length;
+  if (s === 'echeances') return urgentCount();
   if (s === 'courses') return state.life.shopping.filter(i => !i.done).length;
   return s === 'vie' ? sum(SPACES.vie.tabs.map(navBadge)) : 0;
 }
@@ -49,37 +54,54 @@ function goSpace(g) {
   if (m.scrollTop > 40 || ui.view === tabs[0] || ui.note) { if (ui.note) nav(ui.view); else m.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   nav(tabs[0]);
 }
-function spaceLink(s) {
-  const S = SPACES[s], on = spaceOf(ui.view) === s, n = spaceBadge(s), tabs = navOrder(s);
-  return `<a href="#/${tabs[0]}" data-action="space" data-space="${s}" class="nav-item ${on ? 'on' : ''}" title="${esc(S.label)}" ${on ? 'aria-current="page"' : ''}>
-    <i data-lucide="${S.icon}" class="h-[18px] w-[18px] shrink-0"></i>
-    <span class="nav-label min-w-0 leading-tight"><span class="block truncate">${esc(S.label)}</span>${tabs.length > 1 ? `<span class="block truncate text-[11px] font-medium muted">${tabs.map(k => esc(tabLabel(k))).join(' · ')}</span>` : ''}</span>
-    ${n ? `<span class="nav-badge ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white" title="${n} à traiter">${n}</span>` : ''}
-  </a>`;
+/* Groupes repliés dans la barre latérale (propre à l'appareil) */
+const FOLD_KEY = 'lifehomehub.menu.v1';
+const folded = new Set((() => { try { const a = JSON.parse(localStorage.getItem(FOLD_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } })());
+function toggleFold(g) {
+  if (!folded.delete(g)) folded.add(g);
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch (e) {}
+  renderSidebar(); icons();
 }
-/* Barre latérale (ordinateur seulement) : les quatre espaces, Réglages en bas */
+/* Une page dans la barre latérale : un point quand quelque chose y attend, un nombre pour les courses */
+function sidePage(k, label = tabLabel(k)) {
+  const on = ui.view === k || (k === 'settings' && spaceOf(ui.view) === 'reglages'), n = k === 'courses' ? spaceBadge(k) : navBadge(k);
+  const mark = !n ? '' : k === 'courses' ? `<span class="compte calme ml-auto">${n}</span>` : `<span class="point ${pageTone(k)}" title="${n} à traiter"></span><span class="sr-only">${n} à traiter</span>`;
+  return `<a href="#/${k}" class="spage ${on ? 'on' : ''}" data-action="nav" data-view="${k}" title="${esc(VIEWS[k].label)}" ${on ? 'aria-current="page"' : ''}><i data-lucide="${VIEWS[k].icon}" class="h-[17px] w-[17px] shrink-0"></i><span class="nav-label min-w-0 truncate">${esc(label)}</span>${mark}</a>`;
+}
+function sideGroup(g) {
+  const S = SPACES[g], n = spaceBadge(g), shut = folded.has(g) && !state.settings.collapsed, tabs = navOrder(g).filter(k => !shut || k === ui.view);
+  return `<section class="side-g mt-2"><button type="button" class="sgroup" data-action="fold" data-value="${g}" aria-expanded="${!shut}"><span class="min-w-0 truncate">${esc(S.label)}</span>${n ? `<span class="compte ${badgeTone(g)}" title="${n} à traiter">${n}</span>` : ''}<i data-lucide="chevron-down" class="chev ml-auto h-3.5 w-3.5 shrink-0 transition"></i></button>
+    <div class="space-y-0.5" ${shut ? '' : `data-nav-group="${g}"`}>${tabs.map(k => sidePage(k)).join('')}</div></section>`;
+}
+/* Barre latérale (ordinateur seulement) : toutes les pages, rangées par espace ; Réglages en bas */
 function renderSidebar() {
-  const aside = fEl('sidebar'), collapsed = state.settings.collapsed;
+  const aside = fEl('sidebar'), collapsed = state.settings.collapsed, list = aside.querySelector('nav'), y = list ? list.scrollTop : 0;
   aside.classList.toggle('is-collapsed', collapsed);
   aside.innerHTML = `
-    <div class="brand flex h-16 shrink-0 items-center gap-3 px-4">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-600 text-on shadow-lg shadow-indigo-600/30"><i data-lucide="house" class="h-5 w-5"></i></span>
-      <div class="nav-label min-w-0 leading-tight"><div class="font-extrabold tracking-tight">Life &amp; Home</div><div class="text-[11px] font-medium muted">Hub du quotidien</div></div>
+    <div class="brand flex h-14 shrink-0 items-center gap-2.5 px-4 pt-1">
+      <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-on"><i data-lucide="house" class="h-[18px] w-[18px]"></i></span>
+      <div class="nav-label min-w-0 truncate font-extrabold tracking-tight">Life &amp; Home</div>
     </div>
-    <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-3">${['accueil', 'echeances', 'vie', 'courses'].map(spaceLink).join('')}</nav>
-    <div class="side-bottom flex shrink-0 items-center gap-1 border-t border-slate-200/70 p-3 dark:border-white/[0.06]">
-      <div class="min-w-0 flex-1">${spaceLink('reglages')}</div>
+    <div class="shrink-0 px-3 pb-2 pt-1"><button type="button" class="btn btn-primary w-full px-2" data-action="quick" title="Ajouter : écris, le hub range (touche A)" aria-label="Ajouter"><i data-lucide="plus" class="h-[18px] w-[18px]"></i><span class="nav-label">Ajouter</span></button></div>
+    <nav class="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-1">
+      <div class="space-y-0.5" data-nav-group="accueil">${navOrder('accueil').map(k => sidePage(k)).join('')}</div>
+      <div class="mt-0.5">${sidePage('courses')}</div>
+      ${['echeances', 'vie'].map(sideGroup).join('')}
+    </nav>
+    <div class="side-bottom flex shrink-0 items-center gap-1 border-t border-slate-200/70 p-2.5 dark:border-white/[0.05]">
+      <div class="min-w-0 flex-1">${sidePage('settings', 'Réglages')}</div>
       <button type="button" class="icon-btn" data-action="collapse" title="${collapsed ? 'Déplier' : 'Replier'} le menu" aria-label="${collapsed ? 'Déplier' : 'Replier'} le menu"><i data-lucide="${collapsed ? 'panel-left-open' : 'panel-left-close'}" class="h-[18px] w-[18px]"></i></button>
     </div>`;
+  if (y) aside.querySelector('nav').scrollTop = y; // la liste reste où elle était
 }
-/* Onglets du haut : les pages de l'espace ouvert (glissables sur ordinateur pour changer l'ordre) */
+/* Onglets du haut (téléphone et tablette) : les pages de l'espace ouvert. Sur ordinateur, la barre latérale les montre déjà, sauf celles des Réglages */
 function renderSubtabs() {
   const g = spaceOf(ui.view), tabs = navOrder(g), el = fEl('subtabs');
-  el.classList.toggle('hidden', tabs.length < 2);
+  el.classList.toggle('hidden', tabs.length < 2); el.classList.toggle('lg:hidden', g !== 'reglages');
   el.setAttribute('aria-label', 'Onglets : ' + SPACES[g].label);
   el.innerHTML = tabs.length < 2 ? '' : `<div class="subtabs" data-nav-group="${g}">${tabs.map(k => {
     const on = k === ui.view, n = navBadge(k);
-    return `<a href="#/${k}" class="stab ${on ? 'on' : ''}" data-action="nav" data-view="${k}" ${on ? 'aria-current="page"' : ''}>${esc(tabLabel(k))}${n ? `<span class="stab-n">${n}</span>` : ''}</a>`;
+    return `<a href="#/${k}" class="stab ${on ? 'on' : ''}" data-action="nav" data-view="${k}" ${on ? 'aria-current="page"' : ''}>${esc(tabLabel(k))}${n ? `<span class="stab-n ${pageTone(k)}">${n}</span>` : ''}</a>`;
   }).join('')}</div>`;
   const row = el.firstElementChild, on = row && row.querySelector('.stab.on');
   if (on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; // l'onglet ouvert reste visible
@@ -89,9 +111,7 @@ function renderHeader() {
   const home = ui.view === 'semaine';
   fEl('page-title').textContent = home ? cap(dfDayLong.format(today())) : v.label;
   fEl('page-sub').textContent = home ? 'Ma semaine' : v.sub;
-  const n = liveItems().filter(isUrgent).length;
-  const b = fEl('bell-badge');
-  b.textContent = n; b.classList.toggle('hidden', !n); b.classList.toggle('grid', !!n);
+  const n = urgentCount();
   const tb = fEl('theme-btn');
   tb.innerHTML = `<i data-lucide="${isDark() ? 'sun' : 'moon'}" class="h-[18px] w-[18px]"></i>`;
   tb.title = isDark() ? 'Passer en mode clair' : 'Passer en mode sombre';
@@ -119,7 +139,6 @@ function viewHTML(v) {
 }
 function renderView() {
   const v = ui.view, { html } = viewHTML(v);
-  fEl('fab').classList.add('lg:grid'); // sur téléphone et tablette, le « + » est dans la barre du bas
   fEl('view').innerHTML = `<div class="${ui.animate ? 'view-enter' : ''}">${html}</div>`;
   ui.animate = false;
   icons();
@@ -129,10 +148,10 @@ function renderView() {
 /* Barre du bas (téléphone et tablette) : les quatre espaces autour de l'ajout ; Réglages est dans l'en-tête */
 function renderTabbar() {
   const cur = spaceOf(ui.view);
-  const tab = s => { const S = SPACES[s], on = cur === s, n = spaceBadge(s); return `<a href="#/${navOrder(s)[0]}" class="tab ${on ? 'on' : ''}" data-action="space" data-space="${s}" ${on ? 'aria-current="page"' : ''}><span class="tab-ic"><i data-lucide="${S.icon}" class="h-[22px] w-[22px]"></i></span><span>${S.label}</span>${n ? `<span class="tab-badge">${n}</span>` : ''}</a>`; };
+  const tab = s => { const S = SPACES[s], on = cur === s, n = spaceBadge(s); return `<a href="#/${navOrder(s)[0]}" class="tab ${on ? 'on' : ''}" data-action="space" data-space="${s}" ${on ? 'aria-current="page"' : ''}><span class="tab-ic"><i data-lucide="${S.icon}" class="h-[22px] w-[22px]"></i></span><span>${S.label}</span>${n ? `<span class="tab-badge ${badgeTone(s)}">${n}</span>` : ''}</a>`; };
   fEl('tabbar').innerHTML = `<div class="mx-auto grid max-w-lg grid-cols-5 items-center px-1">
     ${tab('accueil')}${tab('echeances')}
-    <div class="grid place-items-center"><button type="button" class="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-600 text-on shadow-lg shadow-indigo-600/40 transition active:scale-95" data-action="quick" aria-label="Ajouter"><i data-lucide="plus" class="h-6 w-6"></i></button></div>
+    <div class="grid place-items-center"><button type="button" class="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-600 text-on transition active:scale-95" data-action="quick" aria-label="Ajouter"><i data-lucide="plus" class="h-6 w-6"></i></button></div>
     ${tab('vie')}${tab('courses')}
   </div>`;
 }
@@ -141,23 +160,23 @@ function renderAll() { renderSidebar(); renderHeader(); renderSubtabs(); renderT
 let badgeN = -1;
 function appBadge() {
   if (!('setAppBadge' in navigator)) return;
-  const n = navBadge('overview'); if (n === badgeN) return; badgeN = n;
+  const n = urgentCount(); if (n === badgeN) return; badgeN = n;
   (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 
-/* Glisser-déposer des onglets du haut à la souris, pour changer leur ordre (au doigt, la rangée défile) */
-(function navDrag() {
-  const bar = fEl('subtabs');
-  let drag = null; // { el, group, startX, moved, id }
+/* Glisser-déposer des pages à la souris, pour changer leur ordre : onglets du haut (vert = faux) et barre latérale (vert = vrai) ; au doigt, la rangée défile */
+[['subtabs', '.stab', false], ['sidebar', '.spage', true]].forEach(([box, item, vert]) => {
+  const bar = fEl(box), at = e => (vert ? e.clientY : e.clientX);
+  let drag = null; // { el, group, start, moved, id }
   bar.addEventListener('pointerdown', e => {
-    const a = e.target.closest('[data-nav-group] .stab');
+    const a = e.target.closest('[data-nav-group] ' + item);
     if (!a || e.button > 0 || e.pointerType !== 'mouse') return;
-    drag = { el: a, group: a.parentElement, startX: e.clientX, moved: false, id: e.pointerId };
+    drag = { el: a, group: a.parentElement, start: at(e), moved: false, id: e.pointerId };
   });
   bar.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.moved) {
-      if (Math.abs(e.clientX - drag.startX) < 6) return;
+      if (Math.abs(at(e) - drag.start) < 6) return;
       drag.moved = true;
       try { bar.setPointerCapture(e.pointerId); } catch (_) {}
       drag.el.classList.add('ring-2', 'ring-indigo-500/60', 'opacity-80');
@@ -165,7 +184,7 @@ function appBadge() {
     }
     e.preventDefault();
     const sibs = [...drag.group.children].filter(x => x !== drag.el);
-    const after = sibs.find(x => { const r = x.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+    const after = sibs.find(x => { const r = x.getBoundingClientRect(); return at(e) < (vert ? r.top + r.height / 2 : r.left + r.width / 2); });
     drag.group.insertBefore(drag.el, after || null);
   });
   const end = e => {
@@ -184,8 +203,8 @@ function appBadge() {
   bar.addEventListener('click', ev => { if (Date.now() < blockClickUntil) { ev.preventDefault(); ev.stopPropagation(); } }, true);
   bar.addEventListener('pointerup', end);
   bar.addEventListener('pointercancel', end);
-  bar.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.stab')) e.preventDefault(); });
-})();
+  bar.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest(item)) e.preventDefault(); });
+});
 
 function route() {
   let [v, note] = location.hash.replace(/^#\/?/, '').split('/'); // « carnet/<note> » : une note ouverte

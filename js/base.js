@@ -79,24 +79,24 @@ const CATS = {
 const CAT_ORDER = Object.keys(CATS);
 
 const STATUS = {
-  late:    { label: 'En retard', pill: 'bg-red-500/15 text-red-600 ring-red-500/30 dark:text-red-400',               dot: 'bg-red-500',     bar: '#ef4444' },
-  urgent:  { label: 'Urgent',    pill: 'bg-orange-500/15 text-orange-600 ring-orange-500/30 dark:text-orange-400',   dot: 'bg-orange-500',  bar: '#f97316' },
-  soon:    { label: 'Bientôt',   pill: 'bg-amber-400/15 text-amber-700 ring-amber-500/30 dark:text-amber-300',       dot: 'bg-amber-400',   bar: '#f59e0b' },
+  late:    { label: 'En retard', pill: 'bg-red-500/15 text-red-700 ring-red-500/30 dark:text-red-400',               dot: 'bg-red-500',     bar: '#ef4444' },
+  urgent:  { label: 'Urgent',    pill: 'bg-orange-500/15 text-orange-700 ring-orange-500/30 dark:text-orange-400',   dot: 'bg-orange-500',  bar: '#f97316' },
+  soon:    { label: 'Bientôt',   pill: 'bg-amber-400/15 text-amber-800 ring-amber-500/30 dark:text-amber-300',       dot: 'bg-amber-400',   bar: '#f59e0b' },
   ok:      { label: 'À jour',    pill: 'bg-emerald-500/15 text-emerald-700 ring-emerald-500/30 dark:text-emerald-400', dot: 'bg-emerald-500', bar: '#10b981' },
   active:  { label: 'Actif',     pill: 'bg-violet-500/15 text-violet-700 ring-violet-500/30 dark:text-violet-300',   dot: 'bg-violet-500',  bar: '#8b5cf6' },
   done:    { label: 'Terminé',   pill: 'bg-slate-500/15 text-slate-600 ring-slate-500/30 dark:text-slate-400',       dot: 'bg-slate-400',   bar: '#94a3b8' },
   expired: { label: 'Expirée',   pill: 'bg-slate-500/15 text-slate-600 ring-slate-500/30 dark:text-slate-400',       dot: 'bg-slate-400',   bar: '#94a3b8' },
 };
-const REL_CLS = { late: 'font-semibold text-red-600 dark:text-red-400', urgent: 'font-semibold text-orange-600 dark:text-orange-400', soon: 'font-medium text-amber-600 dark:text-amber-300' };
+const REL_CLS = { late: 'font-semibold text-red-600 dark:text-red-400', urgent: 'font-semibold text-orange-700 dark:text-orange-400', soon: 'font-medium text-amber-700 dark:text-amber-300' };
 const TONES = {
   indigo: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300',
-  violet: 'bg-violet-500/15 text-violet-600 dark:text-violet-300',
-  red: 'bg-red-500/15 text-red-600 dark:text-red-400',
-  orange: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
-  amber: 'bg-amber-400/15 text-amber-600 dark:text-amber-300',
-  emerald: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  teal: 'bg-teal-500/15 text-teal-600 dark:text-teal-300',
-  sky: 'bg-sky-500/15 text-sky-600 dark:text-sky-300',
+  violet: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  red: 'bg-red-500/15 text-red-700 dark:text-red-400',
+  orange: 'bg-orange-500/15 text-orange-700 dark:text-orange-400',
+  amber: 'bg-amber-400/15 text-amber-800 dark:text-amber-300',
+  emerald: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
+  teal: 'bg-teal-500/15 text-teal-700 dark:text-teal-300',
+  sky: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
 };
 
 const VIEWS = {

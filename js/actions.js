@@ -291,6 +291,7 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'nav': e.preventDefault(); if (el.dataset.recap) LIFE.openRecap(el.dataset.recap); nav(el.dataset.view); break;
     case 'copy': copyText(v, el.dataset.label); break;
+    case 'fold': toggleFold(v); break;
     case 'week': ui.weekOff = +v ? 1 : 0; ui.weekDay = ''; renderView(); break;
     case 'bilan': ui.bilanOff = +v === -1 ? -1 : 0; nav('bilan'); break;
     case 'bilan-vu': BILAN.seen(v); renderView(); break;

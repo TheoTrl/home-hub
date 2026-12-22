@@ -68,7 +68,7 @@ const BILAN = (() => {
     const late = b.late.length ? lineGroup('Encore en retard', b.late.length, b.late.slice(0, 8).map(i => lineItem(i)), 'text-red-600 dark:text-red-400') : '';
     const coming = [...b.coming.slice(0, 8).map(i => lineItem(i)), ...b.plan.map(x => li('dumbbell', esc(x.a), `${esc(['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][x.i])} · séance prévue`)), ...b.birthdays.map(x => li('cake', esc(LIFE.bdayTitle(x)), when(x.date)))];
     const nextBox = off === 0 ? (coming.length ? lineGroup('La semaine prochaine', coming.length, coming) : `<section class="mb-5"><h2 class="titre-g">La semaine prochaine</h2>${smallEmpty('calendar-check', 'Rien de prévu pour l’instant', 'Profite, ou avance un projet.')}</section>`) : '';
-    return `${tabs}<div class="max-w-3xl">${head}${tiles}<div class="grid items-start gap-x-6 lg:grid-cols-2"><div class="min-w-0">${doneList}${sport}${late}</div><div class="min-w-0">${suppList}${vie}${nextBox}</div></div></div>`;
+    return `${tabs}${head}${tiles}<div class="grid items-start gap-x-6 lg:grid-cols-2"><div class="min-w-0">${doneList}${sport}${late}</div><div class="min-w-0">${suppList}${vie}${nextBox}</div></div>`;
   }
   /* Rappel en tête de « Ma semaine » : le dimanche (semaine en cours) et le lundi (semaine passée), jusqu'à ce qu'on le ferme */
   function teaser() {

@@ -289,6 +289,12 @@ const SPORT = (() => {
         ${weekDots()}</section>${empty}`;
   }
 
+  /* À côté de la séance du jour : les dernières faites */
+  function recentHTML() {
+    const l = hist().slice(-4).reverse(); if (!l.length) return '';
+    return lineGroup('Dernières séances', l.length, l.map(h => `<li class="ligne pr-3" data-sport="tab" data-v="historique" data-action="rien" tabindex="0"><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONES.emerald}">${ic('dumbbell')}</span><div class="min-w-0 flex-1"><p class="truncate text-[15px] font-semibold">${esc(h.t)}</p><p class="truncate text-[13px] muted">${esc(dfDay.format(parse(h.d)))} · ${h.min} min · ${h.sets.length} série${pl(h.sets.length)}</p></div>${h.pr.length ? `<span class="pill bg-amber-500/15 text-amber-800 dark:text-amber-300">${ic('trophy', 'h-3 w-3')}${h.pr.length}</span>` : ''}</li>`));
+  }
+
   /* Onglet Programme : la semaine (venue de « Sport & repas ») et les séances types */
   function planCard(p) {
     const ed = editing.has(p.id), days = sp().days;
@@ -308,7 +314,7 @@ const SPORT = (() => {
   function programmeHTML() {
     const plans = sp().plans, coach = fromCoach().filter(b => !planFor(b.t) || key(planFor(b.t).t) !== key(b.t));
     return `<h2 class="titre-g">Mes séances<small>${plans.length}</small></h2>
-      ${plans.map(planCard).join('') || '<p class="mb-3 text-sm muted">Une séance type = une liste d’exercices avec leurs séries. Choisis un modèle ou pars de zéro.</p>'}
+      ${plans.length ? `<div class="grid items-start gap-x-4 lg:grid-cols-2">${plans.map(planCard).join('')}</div>` : '<p class="mb-3 text-sm muted">Une séance type = une liste d’exercices avec leurs séries. Choisis un modèle ou pars de zéro.</p>'}
       <div class="mb-6 flex flex-wrap gap-2">${btn('new-plan', 'Nouvelle séance', 'plus', 'btn-soft')}${coach.length ? btn('coach', `Depuis ma fiche du coach (${coach.length})`, 'clipboard-list', 'btn-soft') : ''}</div>
       <details class="mb-6" ${plans.length ? '' : 'open'}><summary class="flex min-h-[40px] cursor-pointer select-none items-center gap-2 text-xs font-semibold muted">${ic('wand-sparkles', 'h-3.5 w-3.5')}Modèles de programme${ic('chevron-down', 'chev h-3.5 w-3.5 transition')}</summary>
         <div class="mt-2 grid gap-2 sm:grid-cols-2">${Object.entries(TPL).map(([k, t]) => `<button type="button" class="card flex items-start gap-3 p-3 text-left" data-sport="tpl" data-v="${k}">${tile('wand-sparkles', 'violet')}<span class="min-w-0"><b class="block text-sm">${t.l} · ${t.sub}</b><span class="block text-xs muted">${esc(t.plans.map(x => x[0]).join(', '))}</span></span></button>`).join('')}</div></details>
@@ -360,7 +366,7 @@ const SPORT = (() => {
     if (l && document.visibilityState !== 'hidden') { awake(true); if (l.rest && !restTimer) restTimer = setInterval(restTick, 250); }
     const banner = l && t !== 'seance' ? `<button type="button" class="card mb-4 flex min-h-[52px] w-full items-center gap-3 px-4 text-left" data-sport="tab" data-v="seance">${ic('activity', 'h-5 w-5 text-emerald-500')}<span class="flex-1 text-[15px] font-semibold">Séance en cours : ${esc(l.t)}</span>${ic('chevron-right', 'h-4 w-4 muted')}</button>` : '';
     return `<div class="choix max-w-2xl" role="group" aria-label="Partie affichée">${Object.entries(TABS).map(([k, x]) => `<button type="button" class="${k === t ? 'on' : ''}" data-sport="tab" data-v="${k}" aria-pressed="${k === t}">${x}</button>`).join('')}</div>${banner}
-      <div class="max-w-3xl">${t === 'programme' ? programmeHTML() : t === 'progres' ? progresHTML() : t === 'historique' ? historiqueHTML() : seanceHTML()}</div>
+      ${t === 'programme' ? programmeHTML() : t === 'progres' ? progresHTML() : t === 'historique' ? `<div class="max-w-3xl">${historiqueHTML()}</div>` : l ? `<div class="max-w-3xl">${seanceHTML()}</div>` : duo(seanceHTML(), recentHTML())}
       <p class="mt-6 flex items-start gap-2 text-xs muted">${ic('info', 'mt-0.5 h-3.5 w-3.5 shrink-0')}Conseils de progression indicatifs : échauffe-toi, garde une technique propre, et demande l’avis d’un médecin en cas de douleur.</p>`;
   }
 

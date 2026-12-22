@@ -1,6 +1,6 @@
 /* Hors ligne pour l'application installée : la page est servie depuis le réseau quand il répond
    (pour toujours avoir la dernière version), sinon depuis la copie gardée ici. */
-const CACHE = 'lifehomehub-v10';
+const CACHE = 'lifehomehub-v11';
 const FILES = ['life-home-hub.html', ...['base', 'stockage', 'composants', 'vues', 'habillage', 'formulaire', 'actions', 'questionnaire', 'vie', 'sport', 'bilan', 'urgence', 'demarrage'].map(f => `js/${f}.js`), 'manifest.webmanifest', 'icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'hub.css', 'vendor/icones.js',
   'vendor/fonts/fonts.css', 'vendor/fonts/plus-jakarta-sans-latin.woff2', 'vendor/fonts/plus-jakarta-sans-latin-ext.woff2'];
 
@@ -22,16 +22,17 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   if (req.url.endsWith('/version.txt')) return; // date de la version en ligne : jamais depuis une copie
   // no-cache : le navigateur revérifie toujours le fichier auprès du serveur (sinon une ancienne version peut rester)
-  const kept = () => caches.match(req, { ignoreSearch: true });
+  // Les fichiers publiés portent un numéro tiré de leur contenu (« ?v= ») : une page neuve ne peut pas recevoir d'anciens scripts, sauf hors ligne
+  const kept = () => caches.match(req), any = () => kept().then(r => r || caches.match(req, { ignoreSearch: true }));
   const net = fetch(req, { cache: 'no-cache' }).then(res => {
-    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(async c => { await c.put(req, copy); const p = new URL(req.url).pathname; for (const k of await c.keys()) if (k.url !== req.url && new URL(k.url).pathname === p) c.delete(k); }); }
     return res;
   });
   // polices et images de l'icône : tout de suite depuis la copie gardée ici, rafraîchie derrière pour la fois suivante
-  if (/\/(vendor\/fonts|icons)\//.test(req.url)) { net.catch(() => {}); e.respondWith(kept().then(r => r || net)); return; }
+  if (/\/(vendor\/fonts|icons)\//.test(req.url)) { net.catch(() => {}); e.respondWith(any().then(r => r || net)); return; }
   // réseau lent (téléphone) : au bout de 2,5 secondes, la copie gardée ici prend le relais
   const slow = new Promise(r => setTimeout(r, 2500)).then(kept).then(c => c || net);
-  e.respondWith(Promise.race([net, slow]).catch(() => kept().then(r => r || caches.match('life-home-hub.html'))));
+  e.respondWith(Promise.race([net, slow]).catch(() => any().then(r => r || caches.match('life-home-hub.html'))));
 });
 /* Notification du matin, envoyée par le dépôt de données même hub fermé */
 self.addEventListener('push', e => {

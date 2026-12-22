@@ -24,8 +24,8 @@ function viewOverview() {
   const hello = h >= 18 || h < 5 ? 'Bonsoir' : 'Bonjour';
   const nextWeek = week.length - late.length;
   let sentence;
-  if (late.length) sentence = `<strong class="text-red-600 dark:text-red-400">${late.length} action${pl(late.length)} en retard</strong>${nextWeek ? ` et <strong class="text-orange-600 dark:text-orange-400">${nextWeek} à faire</strong> d’ici ${state.settings.urgentDays} jours` : ''}. On s’y met ?`;
-  else if (week.length) sentence = `<strong class="text-orange-600 dark:text-orange-400">${week.length} action${pl(week.length)}</strong> à faire cette semaine, rien en retard.`;
+  if (late.length) sentence = `<strong class="text-red-600 dark:text-red-400">${late.length} action${pl(late.length)} en retard</strong>${nextWeek ? ` et <strong class="text-orange-700 dark:text-orange-400">${nextWeek} à faire</strong> d’ici ${state.settings.urgentDays} jours` : ''}. On s’y met ?`;
+  else if (week.length) sentence = `<strong class="text-orange-700 dark:text-orange-400">${week.length} action${pl(week.length)}</strong> à faire cette semaine, rien en retard.`;
   else sentence = 'Rien d’urgent cette semaine : tout est sous contrôle.';
 
   const deals = live.filter(i => isContract(i.cat)), renew = deals.filter(i => periodDays(i.freq) >= 90).sort(byDate)[0];
@@ -108,14 +108,17 @@ function periodOf(it) {
 function periodGroups(items) {
   const line = it => (periodOf(it) === 1 ? lineItem(it, { sub: `<span class="muted">${esc(it.asset || CATS[it.cat].short)}</span>`, right: it.time ? lineDate(it) : '', extra: tagVerify(it) }) : lineItem(it, { right: lineDate(it), extra: tagVerify(it) }));
   if (ui.sort === 'name') return lineGroup('Par nom', items.length, items.map(line));
-  return PERIODS.map((t, p) => { const l = items.filter(it => periodOf(it) === p); return l.length ? lineGroup(t, l.length, l.map(line), p ? '' : 'text-red-600 dark:text-red-400') : ''; }).join('');
+  const groups = PERIODS.map((t, p) => { const l = items.filter(it => periodOf(it) === p); return l.length ? lineGroup(t, l.length, l.map(line), p ? '' : 'text-red-600 dark:text-red-400') : ''; });
+  return duo(groups.slice(0, 3).join(''), groups.slice(3).join(''));
 }
+/* Deux colonnes sur grand écran, l'une sous l'autre ailleurs ; une seule partie remplie garde une largeur lisible */
+const duo = (a, b) => (a && b ? `<div class="grid items-start gap-x-6 xl:grid-cols-2"><div class="min-w-0">${a}</div><div class="min-w-0">${b}</div></div>` : `<div class="max-w-4xl">${a || b}</div>`);
 function viewAll() {
   const others = ui.q.trim() ? SEARCH.block(ui.q) : '';
   const scope = scoped(null);
   const items = sortItems(scope.filter(i => passStatus(i)));
   let body;
-  if (items.length) body = ui.mode === 'table' ? `<div class="hidden md:block">${itemTable(items)}</div><div class="md:hidden">${periodGroups(items)}</div>` : `<div class="max-w-4xl">${periodGroups(items)}</div>`;
+  if (items.length) body = ui.mode === 'table' ? `<div class="hidden md:block">${itemTable(items)}</div><div class="md:hidden">${periodGroups(items)}</div>` : periodGroups(items);
   else if (others) body = `<p class="card px-5 py-4 text-sm muted">Aucune échéance ne correspond à « ${esc(ui.q.trim())} ».</p>`;
   else body = `<div class="card grid place-items-center px-6 py-14 text-center"><span class="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-500/10 text-indigo-500"><i data-lucide="${ui.q ? 'search-x' : 'inbox'}" class="h-6 w-6"></i></span><p class="mt-4 font-semibold">${ui.q ? 'Aucun résultat' : 'Rien dans ce filtre'}</p><p class="mt-1 text-sm muted">${ui.q ? 'Essaie un autre mot-clé ou une autre catégorie.' : 'Change de filtre ou ajoute un nouvel élément.'}</p><button type="button" class="btn btn-primary mt-5" data-action="add"><i data-lucide="plus" class="h-4 w-4"></i>Ajouter</button></div>`;
   return others + toolbar(scope, { cats: true }) + body;
@@ -162,11 +165,13 @@ function viewModule(key) {
   let html = toolbar(scope);
   const decide = key === 'contrats' && ui.status === 'all' ? sortItems(scope.filter(i => passStatus(i) && toDecide(i))) : [];
   if (key === 'contrats') html += contractsSummary() + (decide.length ? lineGroup('À décider bientôt', decide.length, decide.map(moduleLine), 'text-amber-700 dark:text-amber-300') : '');
+  const blocks = [];
   for (const [cat, title, icon] of MODULE_SECTIONS[key]) {
     const items = sortItems(scope.filter(i => i.cat === cat && passStatus(i) && !decide.includes(i)));
     if (!items.length && decide.some(i => i.cat === cat)) continue;
-    html += sectionBlock({ cat, title, icon, items, renderer: cat === 'garantie' ? warrantyCard : null });
+    blocks.push(sectionBlock({ cat, title, icon, items, renderer: cat === 'garantie' ? warrantyCard : null }));
   }
+  html += key === 'logement' ? blocks.join('') : duo(blocks[0] || '', blocks.slice(1).join('')); // les garanties sont déjà des cartes côte à côte
   if (key === 'contrats') html += meterPanel(scope);
   return html;
 }
@@ -208,7 +213,7 @@ function viewVehicles() {
   const shown = ui.q.trim() ? assets.filter(a => scope.some(i => i.asset === a && passStatus(i))) : assets.filter(a => a === cur);
   const col = catColor('vehicule'), icon = name => (/moto|scooter|v[ée]lo|quad/i.test(name) ? 'bike' : 'car');
   let html = '';
-  if (assets.length > 1 && !ui.q.trim()) html += `<div class="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Véhicule affiché">${assets.map(a => { const n = live(a).filter(isUrgent).length, on = a === cur; return `<button type="button" class="card flex min-h-[52px] min-w-[8.5rem] flex-1 items-center gap-2.5 px-3.5 text-left sm:max-w-[16rem] ${on ? '!border-indigo-500 !bg-indigo-500/10' : ''}" data-action="veh" data-value="${esc(a)}" aria-pressed="${on}"><i data-lucide="${icon(a)}" class="h-5 w-5 shrink-0 ${on ? 'text-indigo-600 dark:text-indigo-300' : 'muted'}"></i><span class="min-w-0 flex-1 truncate text-[15px] font-bold">${esc(a)}</span>${n ? `<span class="grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white" title="${n} urgent${pl(n)}">${n}</span>` : ''}</button>`; }).join('')}</div>`;
+  if (assets.length > 1 && !ui.q.trim()) html += `<div class="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Véhicule affiché">${assets.map(a => { const n = live(a).filter(isUrgent).length, on = a === cur; return `<button type="button" class="card flex min-h-[52px] min-w-[8.5rem] flex-1 items-center gap-2.5 px-3.5 text-left sm:max-w-[16rem] ${on ? '!border-indigo-500 !bg-indigo-500/10' : ''}" data-action="veh" data-value="${esc(a)}" aria-pressed="${on}"><i data-lucide="${icon(a)}" class="h-5 w-5 shrink-0 ${on ? 'text-indigo-600 dark:text-indigo-300' : 'muted'}"></i><span class="min-w-0 flex-1 truncate text-[15px] font-bold">${esc(a)}</span>${n ? `<span class="grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white" title="${n} urgent${pl(n)}">${n}</span>` : ''}</button>`; }).join('')}</div>`;
   const body = shown.map(name => {
     const all = live(name), urgent = all.filter(isUrgent).length, odo = odoEstimate(name);
     const items = sortItems(state.items.filter(i => i.asset === name && visible(i)));
@@ -224,12 +229,12 @@ function viewVehicles() {
         </div>
         <label class="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-slate-900/[0.04] p-3 pl-4 dark:bg-white/[0.05]" title="Kilométrage affiché au compteur : sert aux entretiens « tous les X km »"><span class="min-w-0"><span class="block text-sm font-semibold">Compteur</span><span class="block text-[13px] leading-snug muted">${odo ? `Noté le ${fmtDate(odo.date)}${guess}` : 'À noter'}</span></span><span class="flex shrink-0 items-baseline gap-1.5"><input type="number" min="0" step="1" inputmode="numeric" class="input w-28 px-2.5 py-2 text-right text-lg font-extrabold tabular-nums" data-change="odo" data-asset="${esc(name)}" value="${odo ? odo.km : ''}" placeholder="0" aria-label="Kilométrage actuel de ${esc(name)}" /><span class="text-sm font-semibold muted">km</span></span></label>
       </div>
-      ${care.length ? lineGroup('Entretiens', care.length, care.map(careLine)) : ''}${papers.length ? lineGroup('Papiers et assurance', papers.length, papers.map(moduleLine)) : ''}${items.length ? '' : filterEmpty()}
+      ${duo(care.length ? lineGroup('Entretiens', care.length, care.map(careLine)) : '', papers.length ? lineGroup('Papiers et assurance', papers.length, papers.map(moduleLine)) : '')}${items.length ? '' : filterEmpty()}
     </section>`;
   }).join('');
   html += (assets.length ? body : '') + (others.length || !assets.length ? sectionBlock({ cat: 'vehicule', title: assets.length ? 'Général (tous véhicules)' : 'Véhicules', icon: 'car', items: others }) : '');
   if (!vItems.length) html += `<p class="text-sm muted">Astuce : renseigne « Rattaché à » (ex. Voiture, Moto) dans les options avancées pour regrouper entretiens et assurances par véhicule.</p>`;
-  return (vItems.length ? toolbar(scope) : '') + `<div class="max-w-4xl">${html}</div>`;
+  return (vItems.length ? toolbar(scope) : '') + html;
 }
 
 /* Calendrier annuel : les douze mois d'un coup d'œil, puis le détail du mois choisi */
@@ -264,7 +269,7 @@ function autoFileBlock() {
     on: dir
       ? ['hard-drive-upload', 'text-emerald-600 dark:text-emerald-400', `Sauvegarde automatique dans le dossier « ${name} »`, `Une copie par jour, mise à jour après chaque modification · ${when}.`, restore + b('autofile-choose', 'folder-open', 'Changer de dossier') + b('autofile-stop', 'circle-stop', 'Arrêter')]
       : ['hard-drive-upload', 'text-emerald-600 dark:text-emerald-400', `Sauvegarde automatique dans « ${name} »`, `Mise à jour après chaque modification · ${when}.${AUTOFILE.canDir ? ' Un seul fichier : un effacement y est recopié aussitôt. Passe à un dossier pour garder aussi les copies des jours précédents.' : ''}`, (AUTOFILE.canDir ? b('autofile-choose', 'folder-plus', 'Passer à un dossier', 'btn-primary') : b('autofile-choose', 'file-pen', 'Changer de fichier')) + b('autofile-stop', 'circle-stop', 'Arrêter')],
-    paused: ['hard-drive', 'text-amber-600 dark:text-amber-300', 'Sauvegarde automatique en pause', `Le navigateur redemande ton accord pour écrire dans ${dir ? 'le dossier ' : ''}« ${name} » (${when}).`, b('autofile-resume', 'play', 'Reprendre', 'btn-primary') + restore + b('autofile-stop', 'circle-stop', 'Arrêter')],
+    paused: ['hard-drive', 'text-amber-700 dark:text-amber-300', 'Sauvegarde automatique en pause', `Le navigateur redemande ton accord pour écrire dans ${dir ? 'le dossier ' : ''}« ${name} » (${when}).`, b('autofile-resume', 'play', 'Reprendre', 'btn-primary') + restore + b('autofile-stop', 'circle-stop', 'Arrêter')],
     error: ['triangle-alert', 'text-red-600 dark:text-red-400', 'Écriture de la sauvegarde impossible', `${esc(AUTOFILE.error())} (${when}). ${dir ? 'Le dossier' : 'Le fichier'} a peut-être été déplacé ou supprimé.`, b('autofile-resume', 'rotate-cw', 'Réessayer') + b('autofile-choose', AUTOFILE.canDir ? 'folder-plus' : 'file-plus', AUTOFILE.canDir ? 'Choisir un autre dossier' : 'Choisir un autre fichier')],
   }[st];
   return `<div class="mt-5 flex flex-col gap-3 rounded-2xl border border-slate-200/80 p-4 sm:flex-row sm:items-center dark:border-white/[0.07]"><i data-lucide="${V[0]}" class="h-5 w-5 shrink-0 ${V[1]}"></i><div class="min-w-0 flex-1"><p class="text-sm font-semibold">${V[2]}</p><p class="mt-0.5 text-xs muted">${V[3]}</p></div>${V[4] ? `<div class="flex shrink-0 flex-wrap gap-2">${V[4]}</div>` : ''}</div>`;
@@ -432,7 +437,7 @@ const NOTIFY = (() => {
     const b = (action, icon, label, cls = 'btn-soft') => `<button type="button" class="btn ${cls} px-3 py-1.5 text-xs" data-action="${action}"><i data-lucide="${icon}" class="h-3.5 w-3.5"></i>${label}</button>`;
     const row = (icon, cls, title, sub, btns) => `<div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 p-4 sm:flex-row sm:items-center dark:border-white/[0.07]"><i data-lucide="${icon}" class="h-5 w-5 shrink-0 ${cls}"></i><div class="min-w-0 flex-1"><p class="text-sm font-semibold">${title}</p><p class="mt-0.5 text-xs muted">${sub}</p></div>${btns ? `<div class="flex shrink-0 flex-wrap gap-2">${btns}</div>` : ''}</div>`;
     const notif = p === 'unsupported' ? row('bell-off', 'muted', 'Notifications indisponibles', 'Ce navigateur ne gère pas les notifications.', '')
-      : p === 'denied' ? row('bell-off', 'text-amber-600 dark:text-amber-300', 'Notifications bloquées par le navigateur', 'Autorise-les dans les réglages du site (icône à gauche de l’adresse), puis reviens ici.', '')
+      : p === 'denied' ? row('bell-off', 'text-amber-700 dark:text-amber-300', 'Notifications bloquées par le navigateur', 'Autorise-les dans les réglages du site (icône à gauche de l’adresse), puis reviens ici.', '')
       : on ? row('bell-ring', 'text-emerald-600 dark:text-emerald-400', 'Rappels activés', 'Une notification par jour s’il y a des échéances urgentes ou en retard, ou un anniversaire. Le hub doit être ouvert (un onglet en arrière-plan suffit).', b('notify-test', 'send', 'Tester') + b('notify-off', 'bell-off', 'Désactiver'))
       : row('bell', 'muted', 'Rappels par notification', 'Reçois un rappel par jour pour ce qui est urgent, sans avoir à regarder le hub.', b('notify-on', 'bell-ring', 'Activer', 'btn-primary'));
     const app = standalone() ? row('app-window', 'text-emerald-600 dark:text-emerald-400', 'Application installée', 'Le hub tourne dans sa propre fenêtre et fonctionne sans internet.', '')
